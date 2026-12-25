@@ -116,9 +116,8 @@
 
             <div class="eh-tabs" id="Tabs">
                 <button type="button" class="eh-on" data-tab="activity"><span>Activity</span></button>
-                <button type="button" data-tab="requests"><span>Request emails</span></button>
-                <button type="button" data-tab="people"><span>People</span></button>
                 <button type="button" data-tab="seerr"><span>Seerr</span></button>
+                <button type="button" data-tab="people"><span>People</span></button>
                 <button type="button" data-tab="email"><span>Email</span></button>
                 <button type="button" data-tab="plugins"><span>Other plugins</span></button>
                 <button type="button" data-tab="logs"><span>Logs</span></button>
@@ -175,10 +174,20 @@
                 </section>
             </div>
 
-            <!-- ============ Request emails ============ -->
-            <div class="eh-tab" data-tab="requests">
+            <!-- ============ Seerr ============ -->
+            <div class="eh-tab" data-tab="seerr">
                 <section class="eh-card">
-                    <h2>Tell people their request is ready</h2>
+                    <h2>Seerr connection</h2>
+                    <p class="eh-lead">Works with Seerr and Jellyseerr. Requests are only read; nothing is changed in Seerr.</p>
+                    <div class="eh-grid">
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="SeerrUrl" placeholder="http://seerr:5055" label="Seerr address" /><div class="fieldDescription">As this server reaches it.</div><div class="eh-more">Use an address this Jellyfin server can reach. If both run in Docker on the same network, use the container name and port (e.g. http://seerr:5055).</div></div>
+                    <div class="inputContainer"><input is="emby-input" type="password" data-key="SeerrApiKey" autocomplete="off" label="API key" /><div class="fieldDescription">In Seerr: Settings → General.</div></div>
+                    </div>
+                    <div class="eh-actions"><button is="emby-button" type="button" id="TestSeerrBtn" class="raised emby-button"><span>Save and test</span></button></div>
+                    <div class="eh-msg" id="SeerrMsg"></div>
+                </section>
+                <section class="eh-card">
+                    <h2>Request emails</h2>
                     <p class="eh-lead">People get an email when something they requested in Seerr becomes available. Titles that arrive close together share one email.</p>
                     <div class="eh-opt">
                         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="Enabled" /><span>Send request emails</span></label>
@@ -253,20 +262,6 @@
                         <thead><tr><th>Send</th><th>User</th><th>Address from</th></tr></thead>
                         <tbody id="UserRows"></tbody>
                     </table>
-                </section>
-            </div>
-
-            <!-- ============ Seerr ============ -->
-            <div class="eh-tab" data-tab="seerr">
-                <section class="eh-card">
-                    <h2>Seerr connection</h2>
-                    <p class="eh-lead">Works with Seerr and Jellyseerr. Requests are only read; nothing is changed in Seerr.</p>
-                    <div class="eh-grid">
-                    <div class="inputContainer"><input is="emby-input" type="text" data-key="SeerrUrl" placeholder="http://seerr:5055" label="Seerr address" /><div class="fieldDescription">As this server reaches it.</div><div class="eh-more">Use an address this Jellyfin server can reach. If both run in Docker on the same network, use the container name and port (e.g. http://seerr:5055).</div></div>
-                    <div class="inputContainer"><input is="emby-input" type="password" data-key="SeerrApiKey" autocomplete="off" label="API key" /><div class="fieldDescription">In Seerr: Settings → General.</div></div>
-                    </div>
-                    <div class="eh-actions"><button is="emby-button" type="button" id="TestSeerrBtn" class="raised emby-button"><span>Save and test</span></button></div>
-                    <div class="eh-msg" id="SeerrMsg"></div>
                 </section>
             </div>
 
@@ -674,7 +669,7 @@
                 var todo = [];
                 if (!config.SmtpHost || !config.SmtpFromAddress) todo.push(['email', 'Add your mail server', 'so emails can be sent']);
                 if (!config.SeerrUrl || !config.SeerrApiKey) todo.push(['seerr', 'Connect Seerr', 'so the plugin can see requests']);
-                if (!config.PublicUrl) todo.push(['requests', 'Set the public Jellyfin address', 'so Watch now opens Jellyfin']);
+                if (!config.PublicUrl) todo.push(['seerr', 'Set the public Jellyfin address', 'so Watch now opens Jellyfin']);
                 $('SetupList').innerHTML = todo.map(function (t) { return '<li><button type="button" data-go="' + t[0] + '">' + t[1] + '</button> ' + t[2] + '.</li>'; }).join('');
                 $('Setup').hidden = !todo.length;
             }

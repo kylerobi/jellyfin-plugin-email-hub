@@ -38,9 +38,8 @@ Seerr can send a similar email itself (Settings, Notifications, Email). If you u
 Open **Email Hub** in the Dashboard menu.
 
 1. **Email:** enter your SMTP server (port 587 with TLS; 465 isn't supported), or copy it from Account Requests or Password Reset, then send a sample.
-2. **Seerr:** enter its address and API key, then press Save and test.
-3. **Request emails:** enter the address people open Jellyfin on, so the button opens it.
-4. **Activity:** press Check now. The first check only notes what's already available.
+2. **Seerr:** enter its address and API key, then press Save and test. Below that, choose what people get emails about, and enter the address they open Jellyfin on, so the button opens it.
+3. **Activity:** press Check now. The first check only notes what's already available.
 
 The **People** tab lists each user and where their address comes from, and lets you leave people out. **Other plugins** has the address for sending through Email Hub and makes a new key.
 
