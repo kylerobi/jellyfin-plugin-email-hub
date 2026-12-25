@@ -96,12 +96,19 @@ public class EmailHubController : ControllerBase
 
     private const int MaxSendBytes = 2_000_000;
 
-    /// <summary>Checks the key before the message is read, so nothing is done for callers without it.</summary>
+    /// <summary>Checks where the call comes from and its key before the message is read, so nothing is done for anyone else.</summary>
     [AttributeUsage(AttributeTargets.Method)]
     private sealed class SendKeyAttribute : Attribute, IAuthorizationFilter
     {
         public void OnAuthorization(AuthorizationFilterContext context)
         {
+            if (!SendAccess.Allowed(Config.SendFrom, context.HttpContext))
+            {
+                // As if there were nothing here.
+                context.Result = new NotFoundResult();
+                return;
+            }
+
             var key = Config.SendKey;
             var given = context.HttpContext.Request.Headers["X-EmailHub-Key"].ToString();
             if (string.IsNullOrEmpty(key) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(given)))
@@ -205,6 +212,8 @@ public class EmailHubController : ControllerBase
             lastCheck = _notifier.LastCheckUtc,
             lastError = _notifier.LastError,
             baseline = _state.BaselineUtc,
+            sendPort = _notifier.HttpPort,
+            sendPath = Request.PathBase + "/EmailHub/Send",
             sent = _state.EmailedCount(),
             noEmail = _state.Count("no-email"),
             recent = _state.Recent(50).Select(e => new

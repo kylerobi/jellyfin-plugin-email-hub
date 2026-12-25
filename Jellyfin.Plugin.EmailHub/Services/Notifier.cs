@@ -55,6 +55,8 @@ public class Notifier : BackgroundService
 
     public DateTime? LastCheckUtc { get; private set; }
 
+    public int HttpPort => _server.HttpPort;
+
     public string ServerName => string.IsNullOrWhiteSpace(_server.FriendlyName) ? "Jellyfin" : _server.FriendlyName;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

@@ -370,7 +370,17 @@
             <div class="eh-tab" data-tab="plugins">
                 <section class="eh-card">
                     <h2>Send through Email Hub</h2>
-                    <p class="eh-lead">Other plugins and scripts can send email with this mail server and look.</p>
+                    <p class="eh-lead">Password Reset and Account Requests hand their emails over inside Jellyfin and don't need anything here. This address is only for your own scripts.</p>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="SendFrom">Who can use the send address</label>
+                        <select id="SendFrom" data-key="SendFrom" class="eh-select">
+                            <option value="server">Only this server (localhost)</option>
+                            <option value="lan">Devices on the home network</option>
+                            <option value="any">Anyone with the key, also from the internet</option>
+                        </select>
+                        <div class="fieldDescription" id="SendFromNote"></div>
+                        <div class="eh-more">Everyone else gets "not found", even with the right key. Requests that come through a reverse proxy or tunnel count as coming from outside, wherever it runs.</div>
+                    </div>
                     <div class="inputContainer"><input is="emby-input" type="text" id="SendUrl" readonly label="Send address" /><div class="fieldDescription">POST a JSON message here with the key in the X-EmailHub-Key header.</div><div class="eh-more">The message has To (an address) or UserId (a Jellyfin user, whose address is looked up), Subject and Html. The key is kept in this plugin's settings file on the server, where other plugins can read it.</div></div>
                     <div class="eh-divide">
                     <button is="emby-button" type="button" id="NewKeyBtn" class="raised emby-button"><span>Make a new key</span></button>
@@ -423,8 +433,8 @@
 
             function setDirty(on) { $('Dirty').hidden = !on; }
 
-            // Activity, Logs and Other plugins have nothing to save.
-            function showSave() { $('SaveRow').style.display = /activity|logs|plugins/.test(currentTab()) ? 'none' : ''; }
+            // Activity and Logs have nothing to save.
+            function showSave() { $('SaveRow').style.display = /activity|logs/.test(currentTab()) ? 'none' : ''; }
 
             all('#Tabs button').forEach(function (b) {
                 b.addEventListener('click', function () {
@@ -444,6 +454,9 @@
 
             function loadStatus() {
                 return api('GET', 'EmailHub/Status').then(function (s) {
+                    sendPort = s.sendPort;
+                    sendPath = s.sendPath;
+                    showSendAddress();
                     var line = [s.lastCheck ? 'Last checked ' + new Date(s.lastCheck).toLocaleString() + '.' : 'Not checked since Jellyfin started.'];
                     line.push(s.baseline ? s.sent + (s.sent === 1 ? ' request' : ' requests') + ' emailed about so far.' : "The first check only notes what's already available, without emailing anyone.");
                     if (s.noEmail) line.push(s.noEmail + ' waiting for an email address.');
@@ -587,6 +600,7 @@
 
             // Show only what goes with the chosen option.
             function showWhen() {
+                showSendAddress();
                 all('[data-when]').forEach(function (el) {
                     var w = el.getAttribute('data-when').split('=');
                     el.hidden = $(w[0]).value !== w[1];
@@ -603,6 +617,16 @@
             all('[data-for]').forEach(function (el) {
                 el.addEventListener('input', function () { page.querySelector('[data-key="' + el.getAttribute('data-for') + '"]').value = el.value; showColours(); });
             });
+
+            // The address scripts should use, which depends on where they're allowed to connect from.
+            var sendPort = 8096, sendPath = '/EmailHub/Send';
+            function showSendAddress() {
+                var from = $('SendFrom').value;
+                $('SendUrl').value = from === 'any' ? ApiClient.getUrl('EmailHub/Send') : 'http://' + (from === 'lan' ? 'YOUR-SERVER-IP' : 'localhost') + ':' + sendPort + sendPath;
+                $('SendFromNote').textContent = from === 'any' ? 'If Jellyfin can be reached from the internet, so can this address. The key still protects it.'
+                    : from === 'lan' ? 'Containers and devices with a private address, connecting to Jellyfin directly.'
+                    : 'If Jellyfin runs in Docker, that means inside its own container. Scripts on the host need the home network option.';
+            }
 
             // What still has to be filled in, from the saved settings.
             function showSetup() {
@@ -803,7 +827,6 @@
             var infoized = false;
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
-                $('SendUrl').value = ApiClient.getUrl('EmailHub/Send');
                 ApiClient.getPluginConfiguration(pluginId).then(function (c) {
                     config = c;
                     fill();
