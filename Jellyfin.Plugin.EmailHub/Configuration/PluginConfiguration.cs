@@ -4,9 +4,19 @@ namespace Jellyfin.Plugin.EmailHub.Configuration;
 
 public class PluginConfiguration : BasePluginConfiguration
 {
-    public const string DefaultSubject = "{title} is ready to watch on {serverName}";
+    public const string DefaultSubject = "Ready to watch on {serverName}: {title}";
+
+    private const string FirstSubject = "{title} is ready to watch on {serverName}";
 
     public const string DefaultBody =
+        "<h1 style=\"margin:0 0 8px;font-size:26px;line-height:1.25;color:#111\">{heading}</h1>\n" +
+        "<p style=\"margin:0 0 22px;color:#555\">Hi {username}, {intro} now available on <strong>{serverName}</strong>.</p>\n" +
+        "{items}\n" +
+        "<p style=\"margin:26px 0\"><a href=\"{buttonUrl}\" style=\"display:inline-block;background:{accentColor};color:#ffffff;text-decoration:none;font-weight:700;padding:14px 34px;border-radius:999px\">{buttonText}</a></p>\n" +
+        "<p style=\"margin:0;color:#777;font-size:14px\">Button not working? Copy this address into your browser:<br><a href=\"{buttonUrl}\" style=\"color:{accentColor};word-break:break-all\">{buttonUrl}</a></p>";
+
+    // The default in the first betas. Settings saved with it get the new default; edited messages are left alone.
+    private const string FirstBody =
         "<h1 style=\"margin:0 0 8px;font-size:26px;line-height:1.25;color:#111\">Your request is ready</h1>\n" +
         "<p style=\"margin:0 0 22px;color:#555\">Hi {username}, the {type} you asked for is now available on <strong>{serverName}</strong>.</p>\n" +
         "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 26px;background:#f4f7f5;border-radius:12px\"><tr>\n" +
@@ -34,8 +44,17 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public bool NotifyShows { get; set; } = true;
 
-    /// <summary>Send an email for each batch of requested seasons, not only when everything requested is there.</summary>
+    /// <summary>Send an email as each requested season is complete, not only when every requested season is. Never for single episodes.</summary>
     public bool NotifyPartialShows { get; set; }
+
+    /// <summary>Send an email for new episodes of a requested season that is still airing.</summary>
+    public bool NotifyEpisodes { get; set; }
+
+    /// <summary>Minutes to wait after a request is ready, so titles that arrive close together go in one email. 0 sends at the next check.</summary>
+    public int CombineMinutes { get; set; } = 30;
+
+    /// <summary>What the email's button opens: "recent" (the plugin's recently added page) or "title".</summary>
+    public string ButtonOpens { get; set; } = "recent";
 
     public string SeerrUrl { get; set; } = string.Empty;
 
@@ -69,14 +88,20 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public string SmtpFromName { get; set; } = "Jellyfin";
 
-    public string Subject { get; set; } = DefaultSubject;
+    private string _subject = DefaultSubject;
+
+    public string Subject
+    {
+        get => _subject;
+        set => _subject = string.IsNullOrWhiteSpace(value) || value.Trim() == FirstSubject ? DefaultSubject : value;
+    }
 
     private string _body = DefaultBody;
 
     public string Body
     {
         get => _body;
-        set => _body = string.IsNullOrWhiteSpace(value) ? DefaultBody : value;
+        set => _body = string.IsNullOrWhiteSpace(value) || value.ReplaceLineEndings("\n").Trim() == FirstBody ? DefaultBody : value;
     }
 
     // ---- Email look ----

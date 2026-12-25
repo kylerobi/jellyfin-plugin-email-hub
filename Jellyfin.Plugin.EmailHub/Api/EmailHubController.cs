@@ -1,13 +1,18 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using Jellyfin.Plugin.EmailHub.Configuration;
 using Jellyfin.Plugin.EmailHub.Services;
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace Jellyfin.Plugin.EmailHub.Api;
 
-/// <summary>Everything here is for administrators; the plugin has no public pages.</summary>
+/// <summary>For administrators, except Send (needs the key) and the recently added page (shows nothing without a Jellyfin sign-in).</summary>
 [ApiController]
 [Route("EmailHub")]
 [Authorize(Policy = "RequiresElevation")]
@@ -19,8 +24,9 @@ public class EmailHubController : ControllerBase
     private readonly StateStore _state;
     private readonly EmailLookup _lookup;
     private readonly IUserManager _users;
+    private readonly string _configurationsPath;
 
-    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, EmailLookup lookup, IUserManager users)
+    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, EmailLookup lookup, IUserManager users, IApplicationPaths paths)
     {
         _notifier = notifier;
         _seerr = seerr;
@@ -28,6 +34,7 @@ public class EmailHubController : ControllerBase
         _state = state;
         _lookup = lookup;
         _users = users;
+        _configurationsPath = paths.PluginConfigurationsPath;
     }
 
     private static PluginConfiguration Config => Plugin.Instance!.Configuration;
@@ -35,13 +42,43 @@ public class EmailHubController : ControllerBase
     public class TestEmailBody
     {
         public string? To { get; set; }
+
+        /// <summary>Send the version with several titles in it.</summary>
+        public bool Several { get; set; }
     }
 
     public class PreviewBody
     {
+        public bool Several { get; set; }
+
+        public string? ButtonOpens { get; set; }
+
         public string? Subject { get; set; }
 
         public string? Body { get; set; }
+
+        public string? PublicUrl { get; set; }
+
+        public bool EmailStyled { get; set; }
+
+        public bool EmailUseAccountRequestsLook { get; set; }
+
+        public string? EmailAccentColor { get; set; }
+
+        public string? EmailHeaderColor { get; set; }
+
+        public string? EmailLogoUrl { get; set; }
+
+        /// <summary>Pictures on the page as data: addresses. Null means the saved one, empty means none.</summary>
+        public string? Logo { get; set; }
+
+        public string? Banner { get; set; }
+    }
+
+    public class ImageBody
+    {
+        /// <summary>A data: address, or empty to remove the picture.</summary>
+        public string? Data { get; set; }
     }
 
     public class SendBody
@@ -55,22 +92,33 @@ public class EmailHubController : ControllerBase
         public string? Html { get; set; }
     }
 
+    private const int MaxSendBytes = 2_000_000;
+
+    /// <summary>Checks the key before the message is read, so nothing is done for callers without it.</summary>
+    [AttributeUsage(AttributeTargets.Method)]
+    private sealed class SendKeyAttribute : Attribute, IAuthorizationFilter
+    {
+        public void OnAuthorization(AuthorizationFilterContext context)
+        {
+            var key = Config.SendKey;
+            var given = context.HttpContext.Request.Headers["X-EmailHub-Key"].ToString();
+            if (string.IsNullOrEmpty(key) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(given)))
+            {
+                context.Result = new UnauthorizedObjectResult(new { error = "Missing or wrong X-EmailHub-Key." });
+            }
+        }
+    }
+
     /// <summary>
     /// Lets another plugin or script send an email in this server's look. Needs the key in the X-EmailHub-Key header.
     /// Takes an address, or a user id to use the address this plugin finds for that person.
     /// </summary>
     [HttpPost("Send")]
     [AllowAnonymous]
+    [SendKey]
+    [RequestSizeLimit(MaxSendBytes)]
     public async Task<IActionResult> Send([FromBody] SendBody body, CancellationToken ct)
     {
-        var key = Config.SendKey;
-        var given = Request.Headers["X-EmailHub-Key"].ToString();
-        if (string.IsNullOrEmpty(key) || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-                System.Text.Encoding.UTF8.GetBytes(key), System.Text.Encoding.UTF8.GetBytes(given)))
-        {
-            return Unauthorized(new { error = "Missing or wrong X-EmailHub-Key." });
-        }
-
         if (string.IsNullOrWhiteSpace(body.Subject) || string.IsNullOrWhiteSpace(body.Html))
         {
             return BadRequest(new { error = "Subject and Html are required." });
@@ -110,6 +158,39 @@ public class EmailHubController : ControllerBase
     private static readonly SeerrRequest Sample = new(0, 2, true, false, 603, MediaStatus.Available, null, new List<int>(), null, "Sample", null);
 
     private static readonly MediaInfo SampleInfo = new("The Matrix", "1999", null, new Dictionary<int, int>());
+
+    // Only for the preview on the settings page: a plain picture where the poster goes.
+    private static readonly MediaInfo PreviewInfo = SampleInfo with
+    {
+        PosterUrl = "data:image/svg+xml;base64," + Convert.ToBase64String("<svg xmlns='http://www.w3.org/2000/svg' width='78' height='117'><rect width='78' height='117' fill='#cfd8d3'/><path d='M30 44l22 14.500-22 14.500z' fill='#fff'/></svg>"u8)
+    };
+
+    private static List<ReadyItem> SampleItems(bool several, bool preview)
+    {
+        var poster = preview ? PreviewInfo.PosterUrl : null;
+        var items = new List<ReadyItem> { new(Sample, SampleInfo with { PosterUrl = poster }, new List<int>(), []) };
+        if (several)
+        {
+            items.Add(new(Sample with { IsMovie = false, TmdbId = 1396 }, new MediaInfo("Breaking Bad", "2008", poster, new Dictionary<int, int>()), new List<int> { 1 }, []));
+            items.Add(new(Sample with { TmdbId = 438631 }, new MediaInfo("Dune", "2021", poster, new Dictionary<int, int>()), new List<int>(), []));
+        }
+
+        return items;
+    }
+
+    /// <summary>The recently added page the emails link to. The list itself is read by the browser with the person's own sign-in.</summary>
+    [HttpGet("New")]
+    [AllowAnonymous]
+    public IActionResult RecentlyAdded()
+    {
+        using var stream = typeof(Plugin).Assembly.GetManifestResourceStream("Jellyfin.Plugin.EmailHub.Web.new.html")!;
+        using var reader = new StreamReader(stream);
+        var html = reader.ReadToEnd()
+            .Replace("{accentColor}", _mailer.Accent(Config), StringComparison.Ordinal)
+            .Replace("{serverName}", System.Net.WebUtility.HtmlEncode(_notifier.ServerName), StringComparison.Ordinal);
+        Response.Headers.CacheControl = "no-cache";
+        return Content(html, "text/html; charset=utf-8");
+    }
 
     [HttpGet("Status")]
     public IActionResult Status()
@@ -185,7 +266,7 @@ public class EmailHubController : ControllerBase
         {
             message = first
                 ? "First check done. Requests that are already available were noted and won't be emailed about; later ones will."
-                : $"Checked. {r.Sent} email{(r.Sent == 1 ? " was" : "s were")} sent."
+                : $"Checked. {r.Sent} email{(r.Sent == 1 ? " was" : "s were")} sent." + (r.Waiting > 0 ? $" {r.Waiting} title{(r.Waiting == 1 ? " is" : "s are")} waiting to be combined." : string.Empty)
         });
     }
 
@@ -207,7 +288,7 @@ public class EmailHubController : ControllerBase
 
         try
         {
-            var (subject, html) = _notifier.Render(Config, Sample, SampleInfo, "Sample", new List<int>());
+            var (subject, html) = _notifier.Render(Config, SampleItems(body.Several, false), "alex");
             await _mailer.SendAsync(Config, body.To.Trim(), "Test: " + subject, html, _notifier.ServerName, ct).ConfigureAwait(false);
             return Ok(new { message = "Sent. Check that inbox (and its spam folder)." });
         }
@@ -217,6 +298,7 @@ public class EmailHubController : ControllerBase
         }
     }
 
+    /// <summary>The request email with sample details, using the settings on the page (saved or not).</summary>
     [HttpPost("Email/Preview")]
     public async Task<IActionResult> Preview([FromBody] PreviewBody body, CancellationToken ct)
     {
@@ -224,17 +306,102 @@ public class EmailHubController : ControllerBase
         {
             Subject = string.IsNullOrWhiteSpace(body.Subject) ? PluginConfiguration.DefaultSubject : body.Subject,
             Body = body.Body ?? string.Empty,
-            PublicUrl = Config.PublicUrl,
-            EmailStyled = Config.EmailStyled,
-            EmailUseAccountRequestsLook = Config.EmailUseAccountRequestsLook,
-            EmailAccentColor = Config.EmailAccentColor,
-            EmailHeaderColor = Config.EmailHeaderColor,
-            EmailLogoUrl = Config.EmailLogoUrl
+            PublicUrl = body.PublicUrl ?? string.Empty,
+            ButtonOpens = body.ButtonOpens ?? string.Empty,
+            SeerrUrl = Config.SeerrUrl,
+            EmailStyled = body.EmailStyled,
+            EmailUseAccountRequestsLook = body.EmailUseAccountRequestsLook,
+            EmailAccentColor = body.EmailAccentColor ?? string.Empty,
+            EmailHeaderColor = body.EmailHeaderColor ?? string.Empty,
+            EmailLogoUrl = body.EmailLogoUrl ?? string.Empty
         };
-        var (subject, html) = _notifier.Render(c, Sample, SampleInfo, "Sample", new List<int>());
-        return Ok(new { subject, html = await _mailer.PreviewAsync(c, html, _notifier.ServerName, ct).ConfigureAwait(false) });
+        var (subject, html) = _notifier.Render(c, SampleItems(body.Several, true), "alex");
+        EmailImage? Picture(string kind, string? data) => data is null ? EmailLook.Saved(_configurationsPath, kind) : EmailImage.FromDataUrl(data);
+        var look = c.EmailUseAccountRequestsLook ? null : EmailLook.Own(c, Picture("logo", body.Logo), Picture("banner", body.Banner));
+        return Ok(new { subject, html = await _mailer.PreviewAsync(c, look, html, _notifier.ServerName, ct).ConfigureAwait(false) });
+    }
+
+    /// <summary>The logo and banner uploaded for the emails, as data: addresses.</summary>
+    [HttpGet("Email/Images")]
+    public IActionResult Images() => Ok(new
+    {
+        logo = EmailLook.Saved(_configurationsPath, "logo")?.DataUrl ?? string.Empty,
+        banner = EmailLook.Saved(_configurationsPath, "banner")?.DataUrl ?? string.Empty
+    });
+
+    [HttpPost("Email/Images/{kind}")]
+    public IActionResult SaveImage([FromRoute] string kind, [FromBody] ImageBody body)
+    {
+        if (kind is not ("logo" or "banner"))
+        {
+            return NotFound(new { error = "Unknown picture." });
+        }
+
+        EmailImage? image = null;
+        if (!string.IsNullOrEmpty(body.Data) && (image = EmailImage.FromDataUrl(body.Data)) is null)
+        {
+            return BadRequest(new { error = $"The {kind} must be a PNG, JPEG or GIF of at most 1 MB." });
+        }
+
+        try
+        {
+            EmailLook.Save(_configurationsPath, kind, image);
+            return Ok(new { ok = true });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return BadRequest(new { error = $"Couldn't save the {kind}: " + ex.Message });
+        }
     }
 
     [HttpGet("Email/Default")]
     public IActionResult Default() => Ok(new { subject = PluginConfiguration.DefaultSubject, body = PluginConfiguration.DefaultBody });
+
+    /// <summary>The mail server, Seerr and look settings saved in Account Requests or Password Reset, to copy into this plugin.</summary>
+    [HttpGet("Import/{plugin}")]
+    public IActionResult Import([FromRoute] string plugin)
+    {
+        var name = plugin switch { "AccountRequests" => "Account Requests", "PasswordReset" => "Password Reset", _ => null };
+        if (name is null)
+        {
+            return NotFound(new { error = "Unknown plugin." });
+        }
+
+        var path = Path.Combine(_configurationsPath, $"Jellyfin.Plugin.{plugin}.xml");
+        if (!System.IO.File.Exists(path))
+        {
+            return NotFound(new { error = $"The {name} plugin's settings weren't found." });
+        }
+
+        try
+        {
+            var root = XDocument.Load(path).Root!;
+            string Get(string n) => root.Element(n)?.Value ?? string.Empty;
+            var result = new Dictionary<string, object> { ["SeerrUrl"] = Get("SeerrUrl"), ["SeerrApiKey"] = Get("SeerrApiKey"), ["PublicUrl"] = Get("PublicUrl") };
+            if (Get("SmtpHost").Length > 0)
+            {
+                foreach (var key in new[] { "SmtpHost", "SmtpUsername", "SmtpPassword", "SmtpFromAddress", "SmtpFromName" })
+                {
+                    result[key] = Get(key);
+                }
+
+                result["SmtpPort"] = int.TryParse(Get("SmtpPort"), out var port) ? port : 587;
+                result["SmtpUseTls"] = !string.Equals(Get("SmtpUseTls"), "false", StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (EmailLook.Of(plugin, _configurationsPath) is { } look)
+            {
+                result["EmailAccentColor"] = look.Accent;
+                result["EmailHeaderColor"] = look.Header == look.Accent ? string.Empty : look.Header;
+                result["EmailLogoUrl"] = look.Logo is null ? look.LogoUrl : string.Empty;
+                result["logo"] = look.Logo?.DataUrl ?? string.Empty;
+            }
+
+            return Ok(result);
+        }
+        catch (Exception ex) when (ex is IOException or System.Xml.XmlException or UnauthorizedAccessException)
+        {
+            return BadRequest(new { error = $"Couldn't read the {name} settings: " + ex.Message });
+        }
+    }
 }

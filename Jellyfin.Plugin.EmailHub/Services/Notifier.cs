@@ -1,11 +1,18 @@
 using System.Net;
 using System.Text.Json;
 using Jellyfin.Plugin.EmailHub.Configuration;
-using MediaBrowser.Controller.Configuration;
+using Jellyfin.Data.Enums;
+using MediaBrowser.Controller;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.EmailHub.Services;
+
+/// <summary>One title in an email. Seasons and Episodes are the ones being announced (shows only).</summary>
+public record ReadyItem(SeerrRequest Request, MediaInfo Info, List<int> Seasons, List<(int Season, int Number)> Episodes);
 
 public record CheckResult(int Sent, int Waiting, int NoEmail, string? Error);
 
@@ -13,22 +20,31 @@ public record CheckResult(int Sent, int Waiting, int NoEmail, string? Error);
 public class Notifier : BackgroundService
 {
     private const int MaxAttempts = 3;
+    private const int MaxCards = 20;
+
+    // Older episodes that turn up are the back catalogue being filled in, not this week's.
+    private const int RecentEpisodeDays = 14;
+
+    /// <summary>A ready request and where its email goes.</summary>
+    private sealed record Pending(Entry Entry, ReadyItem Item, bool Complete, string Email, string Source);
 
     private readonly SeerrClient _seerr;
     private readonly Mailer _mailer;
     private readonly EmailLookup _lookup;
     private readonly StateStore _state;
-    private readonly IServerConfigurationManager _server;
+    private readonly IServerApplicationHost _server;
+    private readonly ILibraryManager _library;
     private readonly ILogger<Notifier> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public Notifier(SeerrClient seerr, Mailer mailer, EmailLookup lookup, StateStore state, IServerConfigurationManager server, ILogger<Notifier> logger)
+    public Notifier(SeerrClient seerr, Mailer mailer, EmailLookup lookup, StateStore state, IServerApplicationHost server, ILibraryManager library, ILogger<Notifier> logger)
     {
         _seerr = seerr;
         _mailer = mailer;
         _lookup = lookup;
         _state = state;
         _server = server;
+        _library = library;
         _logger = logger;
     }
 
@@ -36,7 +52,7 @@ public class Notifier : BackgroundService
 
     public DateTime? LastCheckUtc { get; private set; }
 
-    public string ServerName => string.IsNullOrWhiteSpace(_server.Configuration.ServerName) ? "Jellyfin" : _server.Configuration.ServerName;
+    public string ServerName => string.IsNullOrWhiteSpace(_server.FriendlyName) ? "Jellyfin" : _server.FriendlyName;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -76,19 +92,15 @@ public class Notifier : BackgroundService
 
                 LastError = null;
             }
-            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or JsonException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                if (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-
+                // Anything that got past here would end the timer, and .NET then shuts the whole server down.
                 LastError = ex is HttpRequestException or TaskCanceledException ? "Couldn't reach Seerr: " + ex.Message : ex.Message;
                 _logger.LogWarning("Email Hub check failed: {Message}", LastError);
             }
 
             LastCheckUtc = DateTime.UtcNow;
-            return new CheckResult(sent, 0, _state.Count("no-email"), LastError);
+            return new CheckResult(sent, _state.Count("queued"), _state.Count("no-email"), LastError);
         }
         finally
         {
@@ -123,166 +135,348 @@ public class Notifier : BackgroundService
 
     private async Task<int> NotifyAsync(PluginConfiguration c, List<SeerrRequest> requests, CancellationToken ct)
     {
-        var sent = 0;
+        var episodesSince = _state.EpisodesSince(c.NotifyEpisodes);
+        var pending = new List<Pending>();
         foreach (var r in requests)
         {
-            if (sent >= Math.Max(1, c.MaxPerCheck))
+            if (await FindReadyAsync(c, r, episodesSince, ct).ConfigureAwait(false) is { } p)
             {
-                break;
+                pending.Add(p);
             }
+        }
 
-            // Declined, pending or failed requests have nothing to announce.
-            if (r.Status is not (2 or 5) || r.MediaStatus is not (MediaStatus.Available or MediaStatus.Partial))
+        // A message without {items} can only describe one title, so those still go out one by one.
+        var combine = CanCombine(c);
+        var groups = pending
+            .GroupBy(p => (Email: p.Email.ToLowerInvariant(), User: p.Entry.User, Single: combine ? 0 : p.Entry.RequestId))
+            .OrderBy(g => g.Min(p => p.Entry.ReadyUtc));
+        var due = DateTime.UtcNow.AddMinutes(-Math.Clamp(c.CombineMinutes, 0, 1440));
+        var sent = 0;
+        foreach (var group in groups)
+        {
+            var items = group.OrderBy(p => p.Entry.ReadyUtc).ToList();
+
+            // The wait counts from the first title, so a steady stream of arrivals can't hold an email back for good.
+            if (sent >= Math.Max(1, c.MaxPerCheck) || (combine && items[0].Entry.ReadyUtc > due))
             {
-                continue;
-            }
-
-            if (r.IsMovie ? !c.NotifyMovies || r.MediaStatus != MediaStatus.Available : !c.NotifyShows)
-            {
-                continue;
-            }
-
-            var entry = _state.Get(r.Id);
-            if (entry is { Done: true })
-            {
-                continue;
-            }
-
-            entry ??= new Entry { RequestId = r.Id };
-            entry.User = r.UserName;
-
-            if (r.JellyfinUserId is { } uid && c.ExcludedUsers.Contains(uid))
-            {
-                entry.Status = "skipped";
-                entry.Utc = DateTime.UtcNow;
-                _state.Put(entry);
-                continue;
-            }
-
-            var found = _lookup.Find(c, r.JellyfinUserId, r.UserEmail);
-            if (found is null)
-            {
-                if (entry.Status != "no-email")
+                foreach (var p in items.Where(p => p.Entry.Status is not ("queued" or "retry")))
                 {
-                    entry.Status = "no-email";
-                    entry.Utc = DateTime.UtcNow;
-                    entry.Error = "No email address on file for this person.";
-                    _state.Put(entry);
+                    p.Entry.Status = "queued";
+                    p.Entry.Error = null;
+                    p.Entry.Utc = DateTime.UtcNow;
+                    _state.Put(p.Entry);
                 }
 
                 continue;
             }
 
-            MediaInfo info;
-            try
+            if (await SendGroupAsync(c, items, ct).ConfigureAwait(false))
             {
-                info = await _seerr.GetMediaAsync(c, r, ct).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or JsonException)
-            {
-                _logger.LogWarning("Couldn't read the title for request {Id}: {Message}", r.Id, ex.Message);
-                continue;
-            }
-
-            var seasons = new List<int>();
-            if (!r.IsMovie)
-            {
-                var ready = r.MediaStatus == MediaStatus.Available && info.SeasonStatus.Count == 0 ? r.Seasons : AvailableSeasons(r, info);
-                var fresh = ready.Except(entry.Seasons).ToList();
-                var all = r.Seasons.Count == 0 || r.Seasons.All(ready.Contains);
-                if (fresh.Count == 0 && !all)
-                {
-                    continue;
-                }
-
-                if (!c.NotifyPartialShows && !all)
-                {
-                    continue;
-                }
-
-                seasons = c.NotifyPartialShows ? fresh : r.Seasons;
-                if (c.NotifyPartialShows && fresh.Count == 0)
-                {
-                    // Everything was already announced piece by piece.
-                    entry.Status = "sent";
-                    entry.Utc = DateTime.UtcNow;
-                    _state.Put(entry);
-                    continue;
-                }
-
-                entry.Seasons = entry.Seasons.Union(seasons).OrderBy(x => x).ToList();
-                if (!all)
-                {
-                    entry.Status = "waiting";
-                }
-            }
-
-            entry.Title = info.Title;
-            entry.Source = found.Value.Source;
-            try
-            {
-                var (subject, body) = Render(c, r, info, r.UserName, seasons);
-                await _mailer.SendAsync(c, found.Value.Email, subject, body, ServerName, ct).ConfigureAwait(false);
-                entry.Status = r.IsMovie || entry.Status != "waiting" ? "sent" : "waiting";
-                entry.Error = null;
                 sent++;
-                _logger.LogInformation("Emailed {User} (address from {Source}) that \"{Title}\" is available", r.UserName, found.Value.Source, info.Title);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                entry.Attempts++;
-                entry.Status = entry.Attempts >= MaxAttempts ? "failed" : "retry";
-                entry.Error = ex.InnerException is null ? ex.Message : ex.Message + " " + ex.InnerException.Message;
-                _logger.LogWarning("Couldn't email {User} about \"{Title}\": {Error}", r.UserName, info.Title, entry.Error);
-            }
-
-            entry.Utc = DateTime.UtcNow;
-            _state.Put(entry);
         }
 
         return sent;
     }
 
+    /// <summary>Works out whether a request has something new to email about. Null if not.</summary>
+    private async Task<Pending?> FindReadyAsync(PluginConfiguration c, SeerrRequest r, DateTime? episodesSince, CancellationToken ct)
+    {
+        // Declined, pending or failed requests have nothing to announce.
+        if (r.Status is not (2 or 5) || r.MediaStatus is not (MediaStatus.Available or MediaStatus.Partial))
+        {
+            return null;
+        }
+
+        if (r.IsMovie ? !c.NotifyMovies || r.MediaStatus != MediaStatus.Available : !c.NotifyShows)
+        {
+            return null;
+        }
+
+        var entry = _state.Get(r.Id);
+        if (entry is { Done: true })
+        {
+            return null;
+        }
+
+        entry ??= new Entry { RequestId = r.Id };
+        entry.User = r.UserName;
+
+        if (r.JellyfinUserId is { } uid && c.ExcludedUsers.Contains(uid))
+        {
+            entry.Status = "skipped";
+            entry.Utc = DateTime.UtcNow;
+            _state.Put(entry);
+            return null;
+        }
+
+        var found = _lookup.Find(c, r.JellyfinUserId, r.UserEmail);
+        if (found is null)
+        {
+            if (entry.Status != "no-email")
+            {
+                entry.Status = "no-email";
+                entry.Utc = DateTime.UtcNow;
+                entry.Error = "No email address on file for this person.";
+                _state.Put(entry);
+            }
+
+            return null;
+        }
+
+        MediaInfo info;
+        try
+        {
+            info = await _seerr.GetMediaAsync(c, r, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or JsonException)
+        {
+            _logger.LogWarning("Couldn't read the title for request {Id}: {Message}", r.Id, ex.Message);
+            return null;
+        }
+
+        var seasons = new List<int>();
+        var episodes = new List<(int Season, int Number)>();
+        var complete = true;
+        if (!r.IsMovie)
+        {
+            // Seerr marks a season available only once all its episodes are there, so single episodes never count here.
+            var ready = r.MediaStatus == MediaStatus.Available && info.SeasonStatus.Count == 0 ? r.Seasons : AvailableSeasons(r, info);
+            var fresh = ready.Except(entry.Seasons).ToList();
+            complete = r.Seasons.Count == 0 ? r.MediaStatus == MediaStatus.Available : r.Seasons.All(ready.Contains);
+            if (!complete)
+            {
+                if (episodesSince is { } since)
+                {
+                    episodes = NewEpisodes(r, info, entry, since);
+                }
+
+                if (episodes.Count == 0 && (!c.NotifyPartialShows || fresh.Count == 0))
+                {
+                    return null;
+                }
+            }
+
+            if (complete && fresh.Count == 0 && entry.Seasons.Count > 0)
+            {
+                // Everything was already announced season by season.
+                entry.Status = "sent";
+                entry.Utc = DateTime.UtcNow;
+                _state.Put(entry);
+                return null;
+            }
+
+            seasons = c.NotifyPartialShows ? fresh : complete ? r.Seasons : [];
+        }
+
+        entry.Title = info.Title;
+        entry.Source = found.Value.Source;
+        entry.ReadyUtc ??= DateTime.UtcNow;
+        return new Pending(entry, new ReadyItem(r, info, seasons, episodes), complete, found.Value.Email, found.Value.Source);
+    }
+
+    private async Task<bool> SendGroupAsync(PluginConfiguration c, List<Pending> items, CancellationToken ct)
+    {
+        var user = items[0].Entry.User ?? string.Empty;
+        string? error = null;
+        try
+        {
+            var (subject, body) = Render(c, items.Select(p => p.Item).ToList(), user);
+            await _mailer.SendAsync(c, items[0].Email, subject, body, ServerName, ct).ConfigureAwait(false);
+            _logger.LogInformation("Emailed {User} (address from {Source}) that {Titles} can be watched", user, items[0].Source, string.Join(", ", items.Select(p => $"\"{p.Item.Info.Title}\"")));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            error = ex.InnerException is null ? ex.Message : ex.Message + " " + ex.InnerException.Message;
+            _logger.LogWarning("Couldn't email {User} about {Count} title(s): {Error}", user, items.Count, error);
+        }
+
+        foreach (var p in items)
+        {
+            var e = p.Entry;
+            e.Error = error;
+            e.Utc = DateTime.UtcNow;
+            if (error is null)
+            {
+                Announced(p, p.Complete ? "sent" : "waiting");
+            }
+            else if (++e.Attempts < MaxAttempts)
+            {
+                e.Status = "retry";
+            }
+            else if (p.Complete)
+            {
+                e.Status = "failed";
+            }
+            else
+            {
+                // Give up on this part only, so the rest of the show is still emailed about.
+                Announced(p, "waiting");
+            }
+        }
+
+        _state.PutMany(items.Select(p => p.Entry), false);
+        return error is null;
+    }
+
+    private static void Announced(Pending p, string status)
+    {
+        var e = p.Entry;
+        e.Seasons = e.Seasons.Union(p.Item.Seasons).OrderBy(x => x).ToList();
+        e.Episodes = e.Episodes.Union(p.Item.Episodes.Select(EpisodeKey)).ToList();
+        e.Status = status;
+        e.Attempts = 0;
+        e.ReadyUtc = null;
+    }
+
+    private static string EpisodeKey((int Season, int Number) e) => $"{e.Season}x{e.Number}";
+
+    /// <summary>
+    /// This week's episodes: in a requested season that still has episodes to air, aired lately, and added to Jellyfin
+    /// since episode emails were turned on. Seerr only knows whole seasons, so these come from Jellyfin's library.
+    /// </summary>
+    private List<(int Season, int Number)> NewEpisodes(SeerrRequest r, MediaInfo info, Entry entry, DateTime since)
+    {
+        if (info.AiringSeason is not { } season || !r.Seasons.Contains(season)
+            || !Guid.TryParse(r.JellyfinMediaId, out var id) || _library.GetItemById(id) is not Series series)
+        {
+            return [];
+        }
+
+        var aired = DateTime.UtcNow.AddDays(-RecentEpisodeDays);
+        return _library.GetItemList(new InternalItemsQuery
+            {
+                AncestorIds = [series.Id],
+                IncludeItemTypes = [BaseItemKind.Episode],
+                ParentIndexNumber = season,
+                IsVirtualItem = false
+            })
+            .Where(e => e.IndexNumber is not null && e.PremiereDate >= aired && e.DateCreated >= since)
+            .SelectMany(e => Enumerable.Range(e.IndexNumber!.Value, Math.Max(1, ((e as Episode)?.IndexNumberEnd ?? e.IndexNumber.Value) - e.IndexNumber.Value + 1)))
+            .Distinct()
+            .Order()
+            .Select(n => (season, n))
+            .Where(e => !entry.Episodes.Contains(EpisodeKey(e)))
+            .ToList();
+    }
+
+    private static bool CanCombine(PluginConfiguration c) => c.Body.Contains("{items}", StringComparison.OrdinalIgnoreCase);
+
     private static List<int> AvailableSeasons(SeerrRequest r, MediaInfo info) =>
         r.Seasons.Where(s => info.SeasonStatus.TryGetValue(s, out var st) && st == MediaStatus.Available).ToList();
 
-    public (string Subject, string Body) Render(PluginConfiguration c, SeerrRequest r, MediaInfo info, string username, List<int> seasons)
+    /// <summary>The email about one or more titles.</summary>
+    public (string Subject, string Body) Render(PluginConfiguration c, List<ReadyItem> items, string username)
     {
-        var watch = WatchUrl(c, r);
-        var kind = r.IsMovie ? "movie" : "show";
+        var first = items[0];
+        var many = items.Count > 1;
+        var kind = first.Request.IsMovie ? "movie" : "show";
+        var accent = _mailer.Accent(c);
+
+        // Only episodes of a season that's still airing, not a finished season.
+        var episode = first.Episodes.Count > 0 && first.Seasons.Count == 0;
+        var recent = RecentUrl(c);
+        var values = new Dictionary<string, string>
+        {
+            ["username"] = username,
+            ["title"] = items.Count switch
+            {
+                1 => first.Info.Title,
+                2 => $"{first.Info.Title} and {items[1].Info.Title}",
+                _ => $"{first.Info.Title} and {items.Count - 1} more"
+            },
+            ["year"] = first.Info.Year ?? string.Empty,
+            ["type"] = kind,
+            ["count"] = items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["heading"] = many ? "Your requests are ready" : !episode ? "Your request is ready" : first.Episodes.Count == 1 ? "A new episode is ready" : "New episodes are ready",
+            ["intro"] = many ? $"{items.Count} titles you asked for are" : !episode ? $"the {kind} you asked for is" : first.Episodes.Count == 1 ? "a new episode of the show you asked for is" : "new episodes of the show you asked for are",
+            ["details"] = Details(first),
+            ["watchUrl"] = WatchUrl(c, first.Request),
+            ["buttonUrl"] = recent ?? (many ? HomeUrl(c) : WatchUrl(c, first.Request)),
+            ["buttonText"] = recent is not null ? "See what's new" : many ? "Start watching" : "Watch now",
+            ["serverName"] = ServerName,
+            ["accentColor"] = accent
+        };
+
+        // The cards go in last, so a title that happens to contain a {placeholder} stays as it is.
+        const string PosterMark = "\u0001", CardsMark = "\u0002";
+        var body = c.Body
+            .Replace("{posterCell}", PosterMark, StringComparison.OrdinalIgnoreCase)
+            .Replace("{items}", CardsMark, StringComparison.OrdinalIgnoreCase);
+        body = Mailer.Fill(body, values, true).Replace(PosterMark, PosterCell(first.Info, null), StringComparison.Ordinal);
+        if (body.Contains(CardsMark, StringComparison.Ordinal))
+        {
+            var cards = string.Concat(items.Take(MaxCards).Select(i => Card(c, i)));
+            if (items.Count > MaxCards)
+            {
+                cards += $"<p style=\"margin:0 0 12px;color:#555\">and {items.Count - MaxCards} more.</p>";
+            }
+
+            body = body.Replace(CardsMark, cards, StringComparison.Ordinal);
+        }
+
+        return (Mailer.Fill(c.Subject, values, false), body);
+    }
+
+    private static string Details(ReadyItem item)
+    {
         var details = new List<string>();
-        if (info.Year is not null)
+        if (item.Info.Year is not null)
         {
-            details.Add(info.Year);
+            details.Add(item.Info.Year);
         }
 
-        if (!r.IsMovie && seasons.Count > 0)
+        if (!item.Request.IsMovie && item.Seasons.Count > 0)
         {
-            details.Add((seasons.Count == 1 ? "Season " : "Seasons ") + string.Join(", ", seasons));
+            details.Add((item.Seasons.Count == 1 ? "Season " : "Seasons ") + string.Join(", ", item.Seasons));
         }
 
-        if (r.Is4k)
+        if (item.Episodes.Count > 0)
+        {
+            details.Add($"Season {item.Episodes[0].Season}, " + (item.Episodes.Count == 1 ? "episode " : "episodes ") + string.Join(", ", item.Episodes.Select(e => e.Number)));
+        }
+
+        if (item.Request.Is4k)
         {
             details.Add("4K");
         }
 
-        var poster = info.PosterUrl is null
-            ? string.Empty
-            : $"<td width=\"92\" style=\"padding:14px 0 14px 14px;vertical-align:top\"><img src=\"{WebUtility.HtmlEncode(info.PosterUrl)}\" width=\"78\" alt=\"\" style=\"display:block;width:78px;border-radius:8px;border:0\"></td>";
-        var values = new Dictionary<string, string>
+        return string.Join(" · ", details);
+    }
+
+    private static string PosterCell(MediaInfo info, string? link)
+    {
+        if (info.PosterUrl is null)
         {
-            ["username"] = username,
-            ["title"] = info.Title,
-            ["year"] = info.Year ?? string.Empty,
-            ["type"] = kind,
-            ["details"] = string.Join(" · ", details),
-            ["watchUrl"] = watch,
-            ["serverName"] = ServerName,
-            ["accentColor"] = _mailer.Accent(c)
-        };
-        var subject = Mailer.Fill(c.Subject, values, false);
-        var body = Mailer.Fill(c.Body.Replace("{posterCell}", poster, StringComparison.OrdinalIgnoreCase), values, true);
-        return (subject, body);
+            return string.Empty;
+        }
+
+        var img = $"<img src=\"{WebUtility.HtmlEncode(info.PosterUrl)}\" width=\"78\" alt=\"\" style=\"display:block;width:78px;border-radius:8px;border:0\">";
+        return $"<td width=\"78\" style=\"padding:14px 0 14px 14px;vertical-align:top\">{(link is null ? img : $"<a href=\"{WebUtility.HtmlEncode(link)}\">{img}</a>")}</td>";
+    }
+
+    private static string Card(PluginConfiguration c, ReadyItem item)
+    {
+        var link = WatchUrl(c, item.Request);
+        return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 12px;background:#f4f7f5;border-radius:12px\"><tr>"
+            + PosterCell(item.Info, link)
+            + "<td style=\"padding:18px 22px;font-size:15px;color:#333;vertical-align:top\">"
+            + $"<div style=\"color:#777;font-size:12px;letter-spacing:.06em;text-transform:uppercase\">{(item.Request.IsMovie ? "Movie" : "Show")}</div>"
+            + $"<div style=\"font-size:19px;font-weight:700;margin:2px 0 4px\"><a href=\"{WebUtility.HtmlEncode(link)}\" style=\"color:#333;text-decoration:none\">{WebUtility.HtmlEncode(item.Info.Title)}</a></div>"
+            + $"<div>{WebUtility.HtmlEncode(Details(item))}</div></td></tr></table>";
+    }
+
+    /// <summary>The plugin's recently added page, or null if the button should open the title instead.</summary>
+    private static string? RecentUrl(PluginConfiguration c)
+    {
+        var baseUrl = c.PublicUrl.Trim().TrimEnd('/');
+        return baseUrl.Length > 0 && c.ButtonOpens != "title" ? baseUrl + "/EmailHub/New" : null;
+    }
+
+    private static string HomeUrl(PluginConfiguration c)
+    {
+        var baseUrl = c.PublicUrl.Trim().TrimEnd('/');
+        return baseUrl.Length > 0 ? baseUrl + "/web/" : c.SeerrUrl.Trim().TrimEnd('/') + "/requests";
     }
 
     public static string WatchUrl(PluginConfiguration c, SeerrRequest r)
