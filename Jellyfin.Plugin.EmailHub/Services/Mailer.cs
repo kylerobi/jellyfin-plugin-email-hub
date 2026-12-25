@@ -1,11 +1,11 @@
 using System.Net;
 using System.Net.Mail;
 using System.Net.Mime;
-using Jellyfin.Plugin.RequestAvailable.Configuration;
+using Jellyfin.Plugin.EmailHub.Configuration;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace Jellyfin.Plugin.RequestAvailable.Services;
+namespace Jellyfin.Plugin.EmailHub.Services;
 
 /// <summary>Sends email over SMTP.</summary>
 public class Mailer

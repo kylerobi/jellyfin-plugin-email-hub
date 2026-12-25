@@ -1,9 +1,9 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Jellyfin.Plugin.RequestAvailable.Configuration;
+using Jellyfin.Plugin.EmailHub.Configuration;
 
-namespace Jellyfin.Plugin.RequestAvailable.Services;
+namespace Jellyfin.Plugin.EmailHub.Services;
 
 /// <summary>Seerr's media status numbers.</summary>
 public static class MediaStatus

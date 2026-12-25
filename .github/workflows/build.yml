@@ -101,10 +101,10 @@ jobs:
           prev="$(git describe --tags --abbrev=0 --match 'v[0-9]*' ${TAG:+--exclude "$TAG"} HEAD 2>/dev/null || true)"
           text="$CHANGELOG"
           if [[ -z "$text" && "$REF" == refs/heads/beta ]]; then
-            text="$(python3 -I scripts/changelog.py --since origin/main --path Jellyfin.Plugin.RequestAvailable --fallback "" || true)"
+            text="$(python3 -I scripts/changelog.py --since origin/main --path Jellyfin.Plugin.EmailHub --fallback "" || true)"
           fi
           if [[ -z "$text" ]]; then
-            text="$(python3 -I scripts/changelog.py --since "$prev" --path Jellyfin.Plugin.RequestAvailable || echo "Maintenance release.")"
+            text="$(python3 -I scripts/changelog.py --since "$prev" --path Jellyfin.Plugin.EmailHub || echo "Maintenance release.")"
           fi
           { echo "changelog<<CHANGELOG_EOF"; echo "$text"; echo "CHANGELOG_EOF"; } >> "$GITHUB_OUTPUT"
           echo "$text"
@@ -113,7 +113,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: >
-          dotnet publish Jellyfin.Plugin.RequestAvailable/Jellyfin.Plugin.RequestAvailable.csproj
+          dotnet publish Jellyfin.Plugin.EmailHub/Jellyfin.Plugin.EmailHub.csproj
           -c Release -o dist
           -p:AssemblyVersion="$VERSION"
           -p:FileVersion="$VERSION"
@@ -125,20 +125,20 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p package
-          cp dist/Jellyfin.Plugin.RequestAvailable.dll package/
-          (cd package && zip -X "../request-available_${VERSION}.zip" Jellyfin.Plugin.RequestAvailable.dll)
-          unzip -l "request-available_${VERSION}.zip"
+          cp dist/Jellyfin.Plugin.EmailHub.dll package/
+          (cd package && zip -X "../email-hub_${VERSION}.zip" Jellyfin.Plugin.EmailHub.dll)
+          unzip -l "email-hub_${VERSION}.zip"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: request-available_${{ steps.version.outputs.version }}
+          name: email-hub_${{ steps.version.outputs.version }}
           path: package/
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: startsWith(github.ref, 'refs/tags/v') || inputs.release_version != '' || (github.event_name == 'push' && github.ref == 'refs/heads/beta')
         with:
           name: release-zip
-          path: request-available_${{ steps.version.outputs.version }}.zip
+          path: email-hub_${{ steps.version.outputs.version }}.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_version != '')
@@ -175,7 +175,7 @@ jobs:
         with:
           tag_name: ${{ needs.build.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          files: request-available_${{ needs.build.outputs.version }}.zip
+          files: email-hub_${{ needs.build.outputs.version }}.zip
           body: ${{ needs.build.outputs.changelog }}
           generate_release_notes: true
 
@@ -189,7 +189,7 @@ jobs:
           REPO: ${{ github.repository }}
           CHANGELOG: ${{ needs.build.outputs.changelog }}
         run: |
-          zip="request-available_${VERSION}.zip"
+          zip="email-hub_${VERSION}.zip"
           url="https://github.com/${REPO}/releases/download/${TAG}/${zip}"
           # Make sure the published download is really there and matches before Jellyfin is told about it.
           curl -fsSL --retry 5 --retry-delay 5 -o published.zip "$url"
@@ -240,7 +240,7 @@ jobs:
           name: Beta ${{ needs.build.outputs.version }}
           prerelease: true
           make_latest: false
-          files: request-available_${{ needs.build.outputs.version }}.zip
+          files: email-hub_${{ needs.build.outputs.version }}.zip
           body: |
             ${{ needs.build.outputs.changelog }}
 
@@ -255,7 +255,7 @@ jobs:
           CHANGELOG: ${{ needs.build.outputs.changelog }}
         run: |
           tag="beta-${VERSION}"
-          zip="request-available_${VERSION}.zip"
+          zip="email-hub_${VERSION}.zip"
           url="https://github.com/${REPO}/releases/download/${tag}/${zip}"
           curl -fsSL --retry 5 --retry-delay 5 -o published.zip "$url"
           if ! cmp -s published.zip "$zip"; then

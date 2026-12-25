@@ -1,11 +1,11 @@
 using System.Net;
 using System.Text.Json;
-using Jellyfin.Plugin.RequestAvailable.Configuration;
+using Jellyfin.Plugin.EmailHub.Configuration;
 using MediaBrowser.Controller.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace Jellyfin.Plugin.RequestAvailable.Services;
+namespace Jellyfin.Plugin.EmailHub.Services;
 
 public record CheckResult(int Sent, int Waiting, int NoEmail, string? Error);
 
@@ -84,7 +84,7 @@ public class Notifier : BackgroundService
                 }
 
                 LastError = ex is HttpRequestException or TaskCanceledException ? "Couldn't reach Seerr: " + ex.Message : ex.Message;
-                _logger.LogWarning("Request Available check failed: {Message}", LastError);
+                _logger.LogWarning("Email Hub check failed: {Message}", LastError);
             }
 
             LastCheckUtc = DateTime.UtcNow;
@@ -118,7 +118,7 @@ public class Notifier : BackgroundService
         }
 
         _state.PutMany(entries, true);
-        _logger.LogInformation("Request Available: {Count} requests were already available and won't be emailed about", entries.Count(e => e.Status == "baseline"));
+        _logger.LogInformation("Email Hub: {Count} requests were already available and won't be emailed about", entries.Count(e => e.Status == "baseline"));
     }
 
     private async Task<int> NotifyAsync(PluginConfiguration c, List<SeerrRequest> requests, CancellationToken ct)

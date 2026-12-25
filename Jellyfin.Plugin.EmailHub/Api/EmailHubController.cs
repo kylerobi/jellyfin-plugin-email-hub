@@ -1,17 +1,17 @@
 using System.Text.Json;
-using Jellyfin.Plugin.RequestAvailable.Configuration;
-using Jellyfin.Plugin.RequestAvailable.Services;
+using Jellyfin.Plugin.EmailHub.Configuration;
+using Jellyfin.Plugin.EmailHub.Services;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Jellyfin.Plugin.RequestAvailable.Api;
+namespace Jellyfin.Plugin.EmailHub.Api;
 
 /// <summary>Everything here is for administrators; the plugin has no public pages.</summary>
 [ApiController]
-[Route("RequestAvailable")]
+[Route("EmailHub")]
 [Authorize(Policy = "RequiresElevation")]
-public class RequestAvailableController : ControllerBase
+public class EmailHubController : ControllerBase
 {
     private readonly Notifier _notifier;
     private readonly SeerrClient _seerr;
@@ -20,7 +20,7 @@ public class RequestAvailableController : ControllerBase
     private readonly EmailLookup _lookup;
     private readonly IUserManager _users;
 
-    public RequestAvailableController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, EmailLookup lookup, IUserManager users)
+    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, EmailLookup lookup, IUserManager users)
     {
         _notifier = notifier;
         _seerr = seerr;
@@ -42,6 +42,69 @@ public class RequestAvailableController : ControllerBase
         public string? Subject { get; set; }
 
         public string? Body { get; set; }
+    }
+
+    public class SendBody
+    {
+        public string? To { get; set; }
+
+        public Guid? UserId { get; set; }
+
+        public string? Subject { get; set; }
+
+        public string? Html { get; set; }
+    }
+
+    /// <summary>
+    /// Lets another plugin or script send an email in this server's look. Needs the key in the X-EmailHub-Key header, or give
+    /// a user id to use the address this plugin finds for them.
+    /// </summary>
+    [HttpPost("Send")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Send([FromBody] SendBody body, CancellationToken ct)
+    {
+        var key = Config.SendKey;
+        var given = Request.Headers["X-EmailHub-Key"].ToString();
+        if (string.IsNullOrEmpty(key) || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(key), System.Text.Encoding.UTF8.GetBytes(given)))
+        {
+            return Unauthorized(new { error = "Missing or wrong X-EmailHub-Key." });
+        }
+
+        if (string.IsNullOrWhiteSpace(body.Subject) || string.IsNullOrWhiteSpace(body.Html))
+        {
+            return BadRequest(new { error = "Subject and Html are required." });
+        }
+
+        var to = body.To?.Trim();
+        if (string.IsNullOrEmpty(to) && body.UserId is { } id)
+        {
+            to = _lookup.Find(Config, id, null)?.Email;
+        }
+
+        if (!EmailLookup.LooksLikeEmail(to))
+        {
+            return BadRequest(new { error = "No valid address: give To, or a UserId that has an address on file." });
+        }
+
+        try
+        {
+            await _mailer.SendAsync(Config, to!, body.Subject, body.Html, _notifier.ServerName, ct).ConfigureAwait(false);
+            return Ok(new { ok = true });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return BadRequest(new { error = ex.InnerException is null ? ex.Message : ex.Message + " " + ex.InnerException.Message });
+        }
+    }
+
+    [HttpPost("Key/New")]
+    public IActionResult NewKey()
+    {
+        var c = Config;
+        c.SendKey = Plugin.NewKey();
+        Plugin.Instance!.SaveConfiguration();
+        return Ok(new { message = "New key made. Plugins that read it from this plugin's settings pick it up by themselves." });
     }
 
     private static readonly SeerrRequest Sample = new(0, 2, true, false, 603, MediaStatus.Available, null, new List<int>(), null, "Sample", null);

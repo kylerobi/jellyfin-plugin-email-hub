@@ -1,9 +1,9 @@
 using System.Text.Json;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Plugin.RequestAvailable.Data;
+using Jellyfin.Plugin.EmailHub.Data;
 
-namespace Jellyfin.Plugin.RequestAvailable.Services;
+namespace Jellyfin.Plugin.EmailHub.Services;
 
 /// <summary>What happened to one request.</summary>
 public class Entry
@@ -52,7 +52,7 @@ public class StateStore
     public StateStore(IApplicationPaths paths, ILogger<StateStore> logger)
     {
         _logger = logger;
-        var dir = Path.Combine(paths.PluginConfigurationsPath, "RequestAvailable");
+        var dir = Path.Combine(paths.PluginConfigurationsPath, "EmailHub");
         Directory.CreateDirectory(dir);
         _path = Path.Combine(dir, "state.json");
         PrivateFile.RestrictAll(_path);

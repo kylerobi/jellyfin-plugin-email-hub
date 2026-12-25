@@ -1,9 +1,9 @@
-using Jellyfin.Plugin.RequestAvailable.Services;
+using Jellyfin.Plugin.EmailHub.Services;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Jellyfin.Plugin.RequestAvailable;
+namespace Jellyfin.Plugin.EmailHub;
 
 public class ServiceRegistrator : IPluginServiceRegistrator
 {

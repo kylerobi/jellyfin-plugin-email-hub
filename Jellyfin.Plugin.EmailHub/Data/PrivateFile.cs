@@ -1,4 +1,4 @@
-namespace Jellyfin.Plugin.RequestAvailable.Data;
+namespace Jellyfin.Plugin.EmailHub.Data;
 
 /// <summary>Files with email addresses or keys in them, which only the account Jellyfin runs as should be able to open.</summary>
 public static class PrivateFile

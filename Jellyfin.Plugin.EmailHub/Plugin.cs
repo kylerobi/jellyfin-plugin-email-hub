@@ -1,11 +1,11 @@
-using Jellyfin.Plugin.RequestAvailable.Configuration;
-using Jellyfin.Plugin.RequestAvailable.Data;
+using Jellyfin.Plugin.EmailHub.Configuration;
+using Jellyfin.Plugin.EmailHub.Data;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
 
-namespace Jellyfin.Plugin.RequestAvailable;
+namespace Jellyfin.Plugin.EmailHub;
 
 /// <summary>Emails people when media they requested in Seerr becomes available on the server.</summary>
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
@@ -17,7 +17,14 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     {
         Instance = this;
         PrivateFile.Restrict(ConfigurationFilePath);
+        if (string.IsNullOrEmpty(Configuration.SendKey))
+        {
+            Configuration.SendKey = NewKey();
+            SaveConfiguration();
+        }
     }
+
+    public static string NewKey() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
 
     public static Plugin? Instance { get; private set; }
 
@@ -28,9 +35,9 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         PrivateFile.Restrict(ConfigurationFilePath);
     }
 
-    public override string Name => "Request Available";
+    public override string Name => "Email Hub";
 
-    public override string Description => "Emails people when media they requested in Seerr becomes available, with a link to watch it.";
+    public override string Description => "One place for the server's email: SMTP settings, look and address lookup. First feature: emails people when media they requested in Seerr is ready.";
 
     public override Guid Id => Guid.Parse(PluginGuid);
 
@@ -41,10 +48,10 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             new PluginPageInfo
             {
                 Name = Name,
-                DisplayName = "Request Available",
+                DisplayName = "Email Hub",
                 EmbeddedResourcePath = $"{GetType().Namespace}.Web.configPage.html",
                 EnableInMainMenu = true,
-                MenuIcon = "mark_email_read"
+                MenuIcon = "forward_to_inbox"
             }
         };
     }

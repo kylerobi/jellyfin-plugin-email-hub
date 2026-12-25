@@ -1,6 +1,6 @@
 # Working on this repository
 
-Jellyfin plugin (C#, `Jellyfin.Plugin.RequestAvailable/`) that emails people when media they requested in Seerr becomes available. Targets **Jellyfin 12 / .NET 10 only**. See README.md for setup and behaviour.
+Jellyfin plugin (C#, `Jellyfin.Plugin.EmailHub/`) that is the server's shared email service (SMTP, look, address lookup, `POST /EmailHub/Send` for other plugins) and emails people when media they requested in Seerr becomes available. Targets **Jellyfin 12 / .NET 10 only**. See README.md for setup and behaviour.
 
 ## Test builds before pull requests
 
@@ -26,29 +26,30 @@ The plugin targets .NET 10. Install the SDK with `apt-get install -y dotnet-sdk-
 latest=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.1.0); latest=${latest#v}
 IFS=. read -r a b c _ <<< "$latest"
 V="$a.$b.$c.$((100 + $(git rev-list --count HEAD)))"
-dotnet publish Jellyfin.Plugin.RequestAvailable/Jellyfin.Plugin.RequestAvailable.csproj -c Release -o <scratch>/dist \
+dotnet publish Jellyfin.Plugin.EmailHub/Jellyfin.Plugin.EmailHub.csproj -c Release -o <scratch>/dist \
   -p:AssemblyVersion=$V -p:FileVersion=$V
-(cd <scratch>/dist && zip -X <scratch>/request-available_$V-test.zip Jellyfin.Plugin.RequestAvailable.dll)
+(cd <scratch>/dist && zip -X <scratch>/email-hub_$V-test.zip Jellyfin.Plugin.EmailHub.dll)
 ```
 
 Build into a scratch folder, not the repository, and send the zip from a folder the maintainer can open.
 
 To install a test build by hand:
 1. Stop Jellyfin.
-2. Unzip it so `Jellyfin.Plugin.RequestAvailable.dll` sits in `plugins/Request Available_<version>/`.
+2. Unzip it so `Jellyfin.Plugin.EmailHub.dll` sits in `plugins/Email Hub_<version>/`.
 3. Start Jellyfin and check that Dashboard → Plugins shows that version.
 
 ## Testing
 
-- Everything can be tested in Docker: `jellyfin/jellyfin:latest` (12.x) with the DLL in `/config/plugins/RequestAvailable_<v>/`, `axllent/mailpit` as the SMTP server (port 1025, no TLS), and a small fake Seerr (a script answering `/api/v1/auth/me`, `/settings/about`, `/request`, `/movie/<id>`, `/tv/<id>` with the `X-Api-Key` header). Change what the fake returns between checks to move requests from processing to available.
-- Finish the startup wizard with `POST /Startup/Configuration`, `/Startup/User`, `/Startup/Complete`. Jellyfin 12 API calls need `Authorization: MediaBrowser Client=..., Token="..."` (X-Emby-Token returns 401). Save settings with `POST /Plugins/<guid>/Configuration`, then use `POST /RequestAvailable/Check` instead of waiting for the timer.
-- The admin page lives inside the Jellyfin dashboard: `/web/#/configurationpage?name=Request%20Available` (Playwright after signing in at `/web/#/login`).
+- Everything can be tested in Docker: `jellyfin/jellyfin:latest` (12.x) with the DLL in `/config/plugins/EmailHub_<v>/`, `axllent/mailpit` as the SMTP server (port 1025, no TLS), and a small fake Seerr (a script answering `/api/v1/auth/me`, `/settings/about`, `/request`, `/movie/<id>`, `/tv/<id>` with the `X-Api-Key` header). Change what the fake returns between checks to move requests from processing to available.
+- Finish the startup wizard with `POST /Startup/Configuration`, `/Startup/User`, `/Startup/Complete`. Jellyfin 12 API calls need `Authorization: MediaBrowser Client=..., Token="..."` (X-Emby-Token returns 401). Save settings with `POST /Plugins/<guid>/Configuration`, then use `POST /EmailHub/Check` instead of waiting for the timer.
+- The admin page lives inside the Jellyfin dashboard: `/web/#/configurationpage?name=Email%20Hub` (Playwright after signing in at `/web/#/login`).
 
 ## How it works
 
 - `Notifier` (a hosted service) lists Seerr's requests every few minutes. The first check only records what is already available (`state.json` baseline) so nobody is emailed about old requests. After that each request is emailed once: movies when `media.status` is 5; shows when every requested season is available (or each batch, if `NotifyPartialShows`).
 - Addresses come from `EmailLookup`, which only reads other plugins' files: `PasswordReset/users.json`, `AccountRequests/requests.json` (Approved), then the Seerr requester's email. Keep those file formats in step with the two plugins.
 - `Mailer` and `EmailLook` are copies of Password Reset's, so the emails share the look of Account Requests' emails.
+- `POST /EmailHub/Send` is anonymous but needs `X-EmailHub-Key` = `SendKey` in this plugin's config XML; Account Requests and Password Reset are meant to read it from there (step 2 of the plan) instead of having their own SMTP.
 - State and settings hold addresses and keys, so they are written with `PrivateFile` (owner-only).
 
 ## Releases
@@ -57,7 +58,7 @@ To install a test build by hand:
 - Beta builds: push to the `beta` branch (main + the change). The `beta` job publishes a pre-release tagged `beta-<version>` and adds it to `manifest-beta.json` on main, which the KyleRobi Beta catalog reads. Pushing `beta` is the normal way to hand the maintainer a test build.
 
 - Releases happen after the PR is merged, from the latest `main`. Claude publishes them with the **Publish release** button, but only after asking the maintainer and getting a yes each time:
-  `gh api -X POST repos/kylerobi/jellyfin-plugin-request-available/actions/workflows/build.yml/dispatches -f ref=main -f 'inputs[release_version]=X.Y.Z' -f 'inputs[changelog]=What changed, for people updating'`
+  `gh api -X POST repos/kylerobi/jellyfin-plugin-email-hub/actions/workflows/build.yml/dispatches -f ref=main -f 'inputs[release_version]=X.Y.Z' -f 'inputs[changelog]=What changed, for people updating'`
   (or Actions → Build → Run workflow on `main`). The workflow creates the `vX.Y.Z` tag and release, then updates `manifest.json`. The maintainer can still release by creating a `vX.Y.Z` tag on GitHub.
 - Don't delete or recreate a release after the workflow has run: the zip is attached to the original release, so a recreated one has no download and Jellyfin fails to install it.
 - The release job refuses tags that aren't the latest commit on `main`, checks the uploaded zip, then commits the new version to `manifest.json` on `main`. Never edit `manifest.json` by hand except to remove a broken entry or reword a version's `changelog`.

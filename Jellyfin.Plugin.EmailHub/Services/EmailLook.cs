@@ -2,9 +2,9 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
-using Jellyfin.Plugin.RequestAvailable.Configuration;
+using Jellyfin.Plugin.EmailHub.Configuration;
 
-namespace Jellyfin.Plugin.RequestAvailable.Services;
+namespace Jellyfin.Plugin.EmailHub.Services;
 
 /// <summary>
 /// The colours and logo the emails use, and the layout around each message: a header with the logo, a card and a footer.
@@ -117,7 +117,7 @@ public sealed record EmailLook(string Accent, string Header, string LogoUrl, (by
             + "</table></td></tr></table></body></html>";
     }
 
-    private static string OwnFolder(string configurationsPath) => Path.Combine(configurationsPath, "RequestAvailable");
+    private static string OwnFolder(string configurationsPath) => Path.Combine(configurationsPath, "EmailHub");
 
     private static XElement? AccountRequestsSettings(string configurationsPath)
     {

@@ -1,6 +1,6 @@
 using MediaBrowser.Model.Plugins;
 
-namespace Jellyfin.Plugin.RequestAvailable.Configuration;
+namespace Jellyfin.Plugin.EmailHub.Configuration;
 
 public class PluginConfiguration : BasePluginConfiguration
 {
@@ -17,6 +17,9 @@ public class PluginConfiguration : BasePluginConfiguration
         "</td></tr></table>\n" +
         "<p style=\"margin:0 0 26px\"><a href=\"{watchUrl}\" style=\"display:inline-block;background:{accentColor};color:#ffffff;text-decoration:none;font-weight:700;padding:14px 34px;border-radius:999px\">Watch now</a></p>\n" +
         "<p style=\"margin:0;color:#777;font-size:14px\">Button not working? Copy this address into your browser:<br><a href=\"{watchUrl}\" style=\"color:{accentColor};word-break:break-all\">{watchUrl}</a></p>";
+
+    /// <summary>Key other plugins send with to use this plugin's mail (header X-EmailHub-Key). Made on first start; they read it from this file.</summary>
+    public string SendKey { get; set; } = string.Empty;
 
     /// <summary>Turns the checks and emails on or off.</summary>
     public bool Enabled { get; set; } = true;

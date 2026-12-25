@@ -1,11 +1,11 @@
 using System.Net.Mail;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Jellyfin.Plugin.RequestAvailable.Configuration;
+using Jellyfin.Plugin.EmailHub.Configuration;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace Jellyfin.Plugin.RequestAvailable.Services;
+namespace Jellyfin.Plugin.EmailHub.Services;
 
 /// <summary>
 /// Finds a person's email address without asking them for one. In order: the address saved by the Password Reset plugin
