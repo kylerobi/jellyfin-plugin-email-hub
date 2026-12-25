@@ -1,0 +1,177 @@
+using System.Text.Json;
+using Jellyfin.Plugin.RequestAvailable.Configuration;
+using Jellyfin.Plugin.RequestAvailable.Services;
+using MediaBrowser.Controller.Library;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Jellyfin.Plugin.RequestAvailable.Api;
+
+/// <summary>Everything here is for administrators; the plugin has no public pages.</summary>
+[ApiController]
+[Route("RequestAvailable")]
+[Authorize(Policy = "RequiresElevation")]
+public class RequestAvailableController : ControllerBase
+{
+    private readonly Notifier _notifier;
+    private readonly SeerrClient _seerr;
+    private readonly Mailer _mailer;
+    private readonly StateStore _state;
+    private readonly EmailLookup _lookup;
+    private readonly IUserManager _users;
+
+    public RequestAvailableController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, EmailLookup lookup, IUserManager users)
+    {
+        _notifier = notifier;
+        _seerr = seerr;
+        _mailer = mailer;
+        _state = state;
+        _lookup = lookup;
+        _users = users;
+    }
+
+    private static PluginConfiguration Config => Plugin.Instance!.Configuration;
+
+    public class TestEmailBody
+    {
+        public string? To { get; set; }
+    }
+
+    public class PreviewBody
+    {
+        public string? Subject { get; set; }
+
+        public string? Body { get; set; }
+    }
+
+    private static readonly SeerrRequest Sample = new(0, 2, true, false, 603, MediaStatus.Available, null, new List<int>(), null, "Sample", null);
+
+    private static readonly MediaInfo SampleInfo = new("The Matrix", "1999", null, new Dictionary<int, int>());
+
+    [HttpGet("Status")]
+    public IActionResult Status()
+    {
+        var c = Config;
+        return Ok(new
+        {
+            seerr = SeerrClient.HasCredentials(c),
+            email = Mailer.IsConfigured(c),
+            lastCheck = _notifier.LastCheckUtc,
+            lastError = _notifier.LastError,
+            baseline = _state.BaselineUtc,
+            sent = _state.Count("sent"),
+            noEmail = _state.Count("no-email"),
+            recent = _state.Recent(50).Select(e => new
+            {
+                id = e.RequestId,
+                status = e.Status,
+                utc = e.Utc,
+                title = e.Title,
+                user = e.User,
+                source = e.Source,
+                error = e.Error
+            })
+        });
+    }
+
+    [HttpGet("Users")]
+    public IActionResult Users()
+    {
+        var c = Config;
+        return Ok(_users.GetUsers().OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase).Select(u => new
+        {
+            id = u.Id,
+            name = u.Username,
+            excluded = c.ExcludedUsers.Contains(u.Id),
+            source = _lookup.Find(c, u.Id, null)?.Source
+        }));
+    }
+
+    [HttpPost("Seerr/Test")]
+    public async Task<IActionResult> TestSeerr(CancellationToken ct)
+    {
+        try
+        {
+            var version = await _seerr.TestAsync(Config, ct).ConfigureAwait(false);
+            var count = (await _seerr.GetRequestsAsync(Config, ct).ConfigureAwait(false)).Count;
+            return Ok(new { message = $"Connected to Seerr {version}. It has {count} request{(count == 1 ? string.Empty : "s")}." });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or JsonException)
+        {
+            return BadRequest(new { error = ex is HttpRequestException or TaskCanceledException ? "Couldn't reach Seerr: " + ex.Message : ex.Message });
+        }
+    }
+
+    [HttpPost("Check")]
+    public async Task<IActionResult> Check(CancellationToken ct)
+    {
+        var c = Config;
+        if (!SeerrClient.HasCredentials(c) || !Mailer.IsConfigured(c))
+        {
+            return BadRequest(new { error = "Fill in the Seerr address and key and the email settings first." });
+        }
+
+        var first = _state.BaselineUtc is null;
+        var r = await _notifier.CheckAsync(ct).ConfigureAwait(false);
+        if (r.Error is not null)
+        {
+            return BadRequest(new { error = r.Error });
+        }
+
+        return Ok(new
+        {
+            message = first
+                ? "First check done. Requests that are already available were noted and won't be emailed about; later ones will."
+                : $"Checked. {r.Sent} email{(r.Sent == 1 ? " was" : "s were")} sent."
+        });
+    }
+
+    /// <summary>Forgets what was handled. The next check notes what is available then and emails only about later requests.</summary>
+    [HttpPost("Reset")]
+    public IActionResult Reset()
+    {
+        _state.Reset();
+        return Ok(new { message = "Done. The next check starts fresh from what is available then." });
+    }
+
+    [HttpPost("Email/Test")]
+    public async Task<IActionResult> TestEmail([FromBody] TestEmailBody body, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(body.To))
+        {
+            return BadRequest(new { error = "Enter an address to send the test to." });
+        }
+
+        try
+        {
+            var (subject, html) = _notifier.Render(Config, Sample, SampleInfo, "Sample", new List<int>());
+            await _mailer.SendAsync(Config, body.To.Trim(), "Test: " + subject, html, _notifier.ServerName, ct).ConfigureAwait(false);
+            return Ok(new { message = "Sent. Check that inbox (and its spam folder)." });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return BadRequest(new { error = ex.InnerException is null ? ex.Message : ex.Message + " " + ex.InnerException.Message });
+        }
+    }
+
+    [HttpPost("Email/Preview")]
+    public async Task<IActionResult> Preview([FromBody] PreviewBody body, CancellationToken ct)
+    {
+        var c = new PluginConfiguration
+        {
+            Subject = string.IsNullOrWhiteSpace(body.Subject) ? PluginConfiguration.DefaultSubject : body.Subject,
+            Body = body.Body ?? string.Empty,
+            PublicUrl = Config.PublicUrl,
+            EmailStyled = Config.EmailStyled,
+            EmailUseAccountRequestsLook = Config.EmailUseAccountRequestsLook,
+            EmailAccentColor = Config.EmailAccentColor,
+            EmailHeaderColor = Config.EmailHeaderColor,
+            EmailLogoUrl = Config.EmailLogoUrl
+        };
+        var (subject, html) = _notifier.Render(c, Sample, SampleInfo, "Sample", new List<int>());
+        return Ok(new { subject, html = await _mailer.PreviewAsync(c, html, _notifier.ServerName, ct).ConfigureAwait(false) });
+    }
+
+    [HttpGet("Email/Default")]
+    public IActionResult Default() => Ok(new { subject = PluginConfiguration.DefaultSubject, body = PluginConfiguration.DefaultBody });
+}

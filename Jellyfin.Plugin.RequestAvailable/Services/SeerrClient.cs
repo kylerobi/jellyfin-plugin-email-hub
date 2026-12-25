@@ -1,0 +1,202 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Jellyfin.Plugin.RequestAvailable.Configuration;
+
+namespace Jellyfin.Plugin.RequestAvailable.Services;
+
+/// <summary>Seerr's media status numbers.</summary>
+public static class MediaStatus
+{
+    public const int Partial = 4;
+    public const int Available = 5;
+}
+
+/// <summary>One request, as the plugin needs it.</summary>
+public record SeerrRequest(
+    int Id,
+    int Status,
+    bool IsMovie,
+    bool Is4k,
+    int TmdbId,
+    int MediaStatus,
+    string? JellyfinMediaId,
+    List<int> Seasons,
+    Guid? JellyfinUserId,
+    string UserName,
+    string? UserEmail);
+
+public record MediaInfo(string Title, string? Year, string? PosterUrl, Dictionary<int, int> SeasonStatus);
+
+/// <summary>Reads requests and titles from Seerr (or Jellyseerr) with its API key.</summary>
+public class SeerrClient
+{
+    private readonly IHttpClientFactory _httpFactory;
+
+    public SeerrClient(IHttpClientFactory httpFactory)
+    {
+        _httpFactory = httpFactory;
+    }
+
+    public static bool HasCredentials(PluginConfiguration c) =>
+        !string.IsNullOrWhiteSpace(c.SeerrUrl) && !string.IsNullOrWhiteSpace(c.SeerrApiKey);
+
+    /// <summary>Checks the address and key. Returns the Seerr version or throws with a readable reason.</summary>
+    public async Task<string> TestAsync(PluginConfiguration config, CancellationToken ct)
+    {
+        using var client = Create(config);
+        using (var me = await client.GetAsync("api/v1/auth/me", ct).ConfigureAwait(false))
+        {
+            await EnsureOk(me, "checking the API key", ct).ConfigureAwait(false);
+        }
+
+        var status = await client.GetFromJsonAsync<JsonObject>("api/v1/settings/about", ct).ConfigureAwait(false);
+        return status?["version"]?.GetValue<string>() ?? "unknown";
+    }
+
+    /// <summary>Every request, newest change first.</summary>
+    public async Task<List<SeerrRequest>> GetRequestsAsync(PluginConfiguration config, CancellationToken ct)
+    {
+        using var client = Create(config);
+        var result = new List<SeerrRequest>();
+        for (var skip = 0; skip < 10000; skip += 100)
+        {
+            using var resp = await client.GetAsync($"api/v1/request?take=100&skip={skip}&filter=all&sort=modified", ct).ConfigureAwait(false);
+            await EnsureOk(resp, "listing requests", ct).ConfigureAwait(false);
+            var page = await resp.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
+            var results = page?["results"]?.AsArray();
+            if (results is null || results.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var r in results)
+            {
+                if (r is JsonObject o && Parse(o) is { } req)
+                {
+                    result.Add(req);
+                }
+            }
+
+            if (results.Count < 100)
+            {
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    internal static SeerrRequest? Parse(JsonObject r)
+    {
+        var media = r["media"] as JsonObject;
+        if (r["id"] is null || media is null)
+        {
+            return null;
+        }
+
+        var is4k = r["is4k"]?.GetValue<bool>() ?? false;
+        var isMovie = string.Equals(r["type"]?.ToString() ?? media["mediaType"]?.ToString(), "movie", StringComparison.OrdinalIgnoreCase);
+        var by = r["requestedBy"] as JsonObject;
+        var seasons = new List<int>();
+        if (r["seasons"] is JsonArray sa)
+        {
+            foreach (var s in sa)
+            {
+                if (s?["seasonNumber"] is JsonNode n)
+                {
+                    seasons.Add(n.GetValue<int>());
+                }
+            }
+        }
+
+        return new SeerrRequest(
+            r["id"]!.GetValue<int>(),
+            r["status"]?.GetValue<int>() ?? 0,
+            isMovie,
+            is4k,
+            media["tmdbId"]?.GetValue<int>() ?? 0,
+            (is4k ? media["status4k"] : media["status"])?.GetValue<int>() ?? 0,
+            (is4k ? media["jellyfinMediaId4k"] : media["jellyfinMediaId"])?.ToString(),
+            seasons,
+            Guid.TryParse(by?["jellyfinUserId"]?.ToString(), out var jf) ? jf : null,
+            by?["jellyfinUsername"]?.ToString() is { Length: > 0 } jn ? jn : by?["displayName"]?.ToString() ?? by?["username"]?.ToString() ?? string.Empty,
+            by?["email"]?.ToString());
+    }
+
+    /// <summary>Title, year and poster of a movie or show, plus which seasons of a show are available.</summary>
+    public async Task<MediaInfo> GetMediaAsync(PluginConfiguration config, SeerrRequest req, CancellationToken ct)
+    {
+        using var client = Create(config);
+        var kind = req.IsMovie ? "movie" : "tv";
+        using var resp = await client.GetAsync($"api/v1/{kind}/{req.TmdbId}", ct).ConfigureAwait(false);
+        await EnsureOk(resp, "reading the title", ct).ConfigureAwait(false);
+        var o = await resp.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false) ?? new JsonObject();
+        var title = (req.IsMovie ? o["title"] : o["name"])?.ToString() ?? "Your request";
+        var date = (req.IsMovie ? o["releaseDate"] : o["firstAirDate"])?.ToString();
+        var year = date is { Length: >= 4 } ? date[..4] : null;
+        var poster = o["posterPath"]?.ToString();
+        var seasons = new Dictionary<int, int>();
+        if (o["mediaInfo"]?["seasons"] is JsonArray sa)
+        {
+            foreach (var s in sa)
+            {
+                var n = s?["seasonNumber"];
+                var st = (req.Is4k ? s?["status4k"] : s?["status"]);
+                if (n is not null && st is not null)
+                {
+                    seasons[n.GetValue<int>()] = st.GetValue<int>();
+                }
+            }
+        }
+
+        return new MediaInfo(title, year, string.IsNullOrEmpty(poster) ? null : "https://image.tmdb.org/t/p/w185" + poster, seasons);
+    }
+
+    private HttpClient Create(PluginConfiguration config)
+    {
+        if (!HasCredentials(config))
+        {
+            throw new InvalidOperationException("Enter the Seerr address and API key first.");
+        }
+
+        if (!Uri.TryCreate(config.SeerrUrl.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var baseUri)
+            || (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException("The Seerr address must start with http:// or https://.");
+        }
+
+        var client = _httpFactory.CreateClient();
+        client.BaseAddress = baseUri;
+        client.Timeout = TimeSpan.FromSeconds(30);
+        client.DefaultRequestHeaders.Add("X-Api-Key", config.SeerrApiKey.Trim());
+        client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        return client;
+    }
+
+    private static async Task EnsureOk(HttpResponseMessage resp, string step, CancellationToken ct)
+    {
+        if (resp.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        string? message = null;
+        try
+        {
+            message = JsonNode.Parse(body)?["message"]?.GetValue<string>();
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+        }
+
+        var reason = (int)resp.StatusCode switch
+        {
+            401 or 403 => "Seerr refused the API key",
+            404 => "Seerr wasn't found at that address",
+            _ => $"Seerr answered {(int)resp.StatusCode}"
+        };
+        throw new InvalidOperationException($"{reason} while {step}{(string.IsNullOrEmpty(message) ? "." : ": " + message)}");
+    }
+}

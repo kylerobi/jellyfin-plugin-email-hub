@@ -1,0 +1,45 @@
+# Request Available
+
+A Jellyfin plugin that emails people when something they requested in [Seerr](https://github.com/seerr-team/seerr) (or Jellyseerr) becomes available on your server. The email has the title, poster and a **Watch now** button that opens it in Jellyfin.
+
+Targets **Jellyfin 12** (.NET 10).
+
+## How it works
+
+- Every few minutes the plugin reads the request list from Seerr with its API key. Nothing is written to Seerr.
+- The first check only notes what is already available, so nobody is emailed about old requests. After that, each request is emailed once, when it becomes available.
+- Movies: when the movie is available. Shows: when every requested season is available (or each time more requested seasons arrive, if you turn that on).
+- Nobody is asked for an email address. For each request the plugin uses the first it finds: the address saved by the [Password Reset](https://github.com/kylerobi/jellyfin-plugin-password-reset) plugin, the one given to [Account Requests](https://github.com/kylerobi/jellyfin-plugin-account-requests) at sign-up, then the one on the person's Seerr account. Both plugins are optional, and are only read.
+- Emails use the same layout as Account Requests' emails when that plugin is installed, or your own colours and logo.
+
+### Seerr's own "Request Available" email
+
+Seerr can send a similar email itself (Settings, Notifications, Email). If you use this plugin, turn that one off so people don't get two. This plugin adds an email that follows what is really on your Jellyfin server, a link that opens the title in Jellyfin, the same look as your other plugin emails, and a switch to leave out particular people.
+
+## Install
+
+1. Dashboard, Plugins, Repositories, add `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json` (name it `KyleRobi`).
+2. Install **Request Available** from the Catalog and restart Jellyfin.
+
+## Set up
+
+Open **Request Available** in the Dashboard menu.
+
+1. **Seerr:** enter its address and API key, then Test connection.
+2. **Email:** enter your SMTP server (port 587 with TLS, or a plain port; 465 isn't supported) and send a test email.
+3. **General:** enter the address people open Jellyfin on, so the Watch now button opens it.
+4. **Activity:** press Check now. The first check records what is already available.
+
+The **People** tab lists each user and where their address would come from, and lets you leave people out.
+
+## Build
+
+```sh
+dotnet publish Jellyfin.Plugin.RequestAvailable/Jellyfin.Plugin.RequestAvailable.csproj -c Release -o dist
+```
+
+The DLL is `dist/Jellyfin.Plugin.RequestAvailable.dll`.
+
+## License
+
+See [LICENSE](LICENSE).

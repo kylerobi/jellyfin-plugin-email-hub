@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "e78845b2-a6c7-4435-8fee-010c030069be",
+    "name": "Request Available",
+    "description": "Emails people when media they requested in Seerr becomes available on the server, with a Watch now button that opens it in Jellyfin. Finds each person's address from the Password Reset plugin, Account Requests or their Seerr account, so nobody is asked for one.",
+    "overview": "Email people when their Seerr requests are ready to watch.",
+    "owner": "kylerobi",
+    "category": "General",
+    "versions": []
+  }
+]
