@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.1.0.113",
+        "changelog": "- Fixed: shows that were already partly available when the plugin first ran were listed as \"More to come\" under Recent request emails, although nobody was emailed about them.\n- The number of requests emailed about now includes shows with more seasons to come.\n- New Logs tab: every email sent, emails that failed and why, and what the first check noted without emailing anyone, with a filter and search.\n- Security: the send address for scripts now only answers on the server itself unless you allow more on the Other plugins tab. Anyone else gets \"not found\", even with the key.\n- The send address for scripts can now be changed on the Other plugins tab, including the part after the port. Restore default puts it back to localhost and /EmailHub/Send.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-email-hub/releases/download/beta-0.1.0.113/email-hub_0.1.0.113.zip",
+        "checksum": "4f300e0842659342dc1ebaae0a3171ec",
+        "timestamp": "2026-12-25T12:10:35Z"
+      },
+      {
         "version": "0.1.0.112",
         "changelog": "- Fixed: shows that were already partly available when the plugin first ran were listed as \"More to come\" under Recent request emails, although nobody was emailed about them.\n- The number of requests emailed about now includes shows with more seasons to come.\n- New Logs tab: every email sent, emails that failed and why, and what the first check noted without emailing anyone, with a filter and search.\n- Security: the send address for scripts now only answers on the server itself unless you allow more on the Other plugins tab. Anyone else gets \"not found\", even with the key.",
         "targetAbi": "12.0.0.0",
