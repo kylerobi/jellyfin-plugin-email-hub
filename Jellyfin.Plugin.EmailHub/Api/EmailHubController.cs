@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using Jellyfin.Plugin.EmailHub.Configuration;
@@ -6,6 +8,7 @@ using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace Jellyfin.Plugin.EmailHub.Api;
 
@@ -89,22 +92,33 @@ public class EmailHubController : ControllerBase
         public string? Html { get; set; }
     }
 
+    private const int MaxSendBytes = 2_000_000;
+
+    /// <summary>Checks the key before the message is read, so nothing is done for callers without it.</summary>
+    [AttributeUsage(AttributeTargets.Method)]
+    private sealed class SendKeyAttribute : Attribute, IAuthorizationFilter
+    {
+        public void OnAuthorization(AuthorizationFilterContext context)
+        {
+            var key = Config.SendKey;
+            var given = context.HttpContext.Request.Headers["X-EmailHub-Key"].ToString();
+            if (string.IsNullOrEmpty(key) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(given)))
+            {
+                context.Result = new UnauthorizedObjectResult(new { error = "Missing or wrong X-EmailHub-Key." });
+            }
+        }
+    }
+
     /// <summary>
     /// Lets another plugin or script send an email in this server's look. Needs the key in the X-EmailHub-Key header.
     /// Takes an address, or a user id to use the address this plugin finds for that person.
     /// </summary>
     [HttpPost("Send")]
     [AllowAnonymous]
+    [SendKey]
+    [RequestSizeLimit(MaxSendBytes)]
     public async Task<IActionResult> Send([FromBody] SendBody body, CancellationToken ct)
     {
-        var key = Config.SendKey;
-        var given = Request.Headers["X-EmailHub-Key"].ToString();
-        if (string.IsNullOrEmpty(key) || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-                System.Text.Encoding.UTF8.GetBytes(key), System.Text.Encoding.UTF8.GetBytes(given)))
-        {
-            return Unauthorized(new { error = "Missing or wrong X-EmailHub-Key." });
-        }
-
         if (string.IsNullOrWhiteSpace(body.Subject) || string.IsNullOrWhiteSpace(body.Html))
         {
             return BadRequest(new { error = "Subject and Html are required." });

@@ -92,13 +92,9 @@ public class Notifier : BackgroundService
 
                 LastError = null;
             }
-            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or JsonException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                if (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-
+                // Anything that got past here would end the timer, and .NET then shuts the whole server down.
                 LastError = ex is HttpRequestException or TaskCanceledException ? "Couldn't reach Seerr: " + ex.Message : ex.Message;
                 _logger.LogWarning("Email Hub check failed: {Message}", LastError);
             }
