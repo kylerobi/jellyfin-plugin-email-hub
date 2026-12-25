@@ -203,7 +203,7 @@ public class EmailHubController : ControllerBase
             lastCheck = _notifier.LastCheckUtc,
             lastError = _notifier.LastError,
             baseline = _state.BaselineUtc,
-            sent = _state.Count("sent"),
+            sent = _state.EmailedCount(),
             noEmail = _state.Count("no-email"),
             recent = _state.Recent(50).Select(e => new
             {

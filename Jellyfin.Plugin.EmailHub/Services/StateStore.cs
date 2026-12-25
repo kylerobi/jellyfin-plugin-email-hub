@@ -135,11 +135,22 @@ public class StateStore
         }
     }
 
+    /// <summary>What was emailed, or tried, lately. Requests only noted by the first check are left out: nothing was sent for them.</summary>
     public List<Entry> Recent(int count)
     {
         lock (_lock)
         {
-            return _data.Entries.Where(e => e.Status != "baseline").OrderByDescending(e => e.Utc).Take(count).ToList();
+            // Shows the first check found partly available are "waiting" too, but get a title only when there's something to email.
+            return _data.Entries.Where(e => e.Status != "baseline" && !(e.Status == "waiting" && e.Title is null)).OrderByDescending(e => e.Utc).Take(count).ToList();
+        }
+    }
+
+    /// <summary>Requests someone was emailed about, including shows with more seasons to come.</summary>
+    public int EmailedCount()
+    {
+        lock (_lock)
+        {
+            return _data.Entries.Count(e => e.Status == "sent" || (e.Status == "waiting" && e.Title is not null && e.Error is null));
         }
     }
 
