@@ -33,6 +33,8 @@
                 #EmailHubPage .eh-picture img { max-height: 64px; max-width: 240px; background: #fff; border-radius: 8px; padding: 6px; }
                 #EmailHubPage .eh-card button.raised, #EmailHubPage .eh-card a.raised, #EmailHubPage .eh-users button.raised { margin: 0; }
                 #EmailHubPage .eh-actions { display: flex; flex-wrap: wrap; gap: .6em; margin-top: .9em; }
+                #EmailHubPage .eh-sub { margin: 0 0 1em .8em; padding: .2em 0 0 1.4em; border-left: 2px solid rgba(128,128,128,.3); }
+                #EmailHubPage .eh-sub > .eh-opt:last-child { margin-bottom: 0; }
                 #EmailHubPage .eh-source { display: flex; gap: .9em; padding: 1em 0; border-top: 1px solid rgba(128,128,128,.2); }
                 #EmailHubPage .eh-source > div { flex: 1; min-width: 0; }
                 #EmailHubPage .eh-source .checkboxContainer { margin-top: .7em; }
@@ -147,6 +149,7 @@
                     <div class="eh-opt">
                         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyShows" /><span>For shows</span></label>
                     </div>
+                    <div class="eh-sub" id="ShowOptions" role="group" aria-label="For shows">
                     <div class="eh-opt">
                         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyPartialShows" /><span>Email as each requested season is ready</span></label>
                         <div class="fieldDescription">A season counts once all its episodes are in. Off: one email once every requested season is ready.</div>
@@ -155,6 +158,7 @@
                         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyEpisodes" /><span>Email new episodes of shows still airing</span></label>
                         <div class="fieldDescription">For a requested season that gets new episodes each week.</div>
                         <div class="eh-more">Only while more episodes of that season are still to air, and only episodes that aired in the last two weeks and were added after you turned this on. Older episodes being filled in, and seasons released all at once, don't send episode emails. The last episode sends the usual season email instead.</div>
+                    </div>
                     </div>
                 </section>
                 <section class="eh-card">
@@ -511,6 +515,7 @@
                     var w = el.getAttribute('data-when').split('=');
                     el.hidden = $(w[0]).value !== w[1];
                 });
+                $('ShowOptions').hidden = !page.querySelector('[data-key="NotifyShows"]').checked;
             }
 
             function showColours() {
