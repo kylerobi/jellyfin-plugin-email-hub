@@ -56,8 +56,8 @@ public class EmailHubController : ControllerBase
     }
 
     /// <summary>
-    /// Lets another plugin or script send an email in this server's look. Needs the key in the X-EmailHub-Key header, or give
-    /// a user id to use the address this plugin finds for them.
+    /// Lets another plugin or script send an email in this server's look. Needs the key in the X-EmailHub-Key header.
+    /// Takes an address, or a user id to use the address this plugin finds for that person.
     /// </summary>
     [HttpPost("Send")]
     [AllowAnonymous]
@@ -104,7 +104,7 @@ public class EmailHubController : ControllerBase
         var c = Config;
         c.SendKey = Plugin.NewKey();
         Plugin.Instance!.SaveConfiguration();
-        return Ok(new { message = "New key made. Plugins that read it from this plugin's settings pick it up by themselves." });
+        return Ok(new { key = c.SendKey, message = "New key made. Plugins that read it from this plugin's settings pick it up by themselves." });
     }
 
     private static readonly SeerrRequest Sample = new(0, 2, true, false, 603, MediaStatus.Available, null, new List<int>(), null, "Sample", null);

@@ -103,7 +103,7 @@
                     </div>
                     <div class="ra-card">
                         <h2>Seerr's own emails</h2>
-                        <p class="ra-lead">Seerr can send its own "Email Hub" email too. If you use this plugin, turn that one off in Seerr (Settings, Notifications, Email) so people don't get two. This plugin sends when the title is really on this server, and uses the site's look and a Watch now button that opens Jellyfin.</p>
+                        <p class="ra-lead">Seerr can send its own "Request Available" email too. If you use this plugin, turn that one off in Seerr (Settings, Notifications, Email) so people don't get two. This plugin sends when the title is really on this server, and uses the site's look and a Watch now button that opens Jellyfin.</p>
                     </div>
                 </div>
 
@@ -257,7 +257,7 @@
                     .then(function (r) { say('CheckMsg', r.message, 'ok'); loadStatus(); }, function (x) { say('CheckMsg', errText(x), 'err'); loadStatus(); });
             });
             $('NewKey').addEventListener('click', function () {
-                api('POST', 'EmailHub/Key/New').then(function (r) { say('KeyMsg', r.message, 'ok'); }, function (x) { say('KeyMsg', errText(x), 'err'); });
+                api('POST', 'EmailHub/Key/New').then(function (r) { if (config) { config.SendKey = r.key; } say('KeyMsg', r.message, 'ok'); }, function (x) { say('KeyMsg', errText(x), 'err'); });
             });
             $('ResetState').addEventListener('click', function () {
                 api('POST', 'EmailHub/Reset').then(function (r) { say('CheckMsg', r.message, 'ok'); loadStatus(); }, function (x) { say('CheckMsg', errText(x), 'err'); });

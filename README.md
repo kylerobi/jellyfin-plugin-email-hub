@@ -18,7 +18,7 @@ Targets **Jellyfin 12** (.NET 10).
 
 `POST /EmailHub/Send` with JSON `{"To": "person@example.com", "Subject": "...", "Html": "<p>...</p>"}` and the header `X-EmailHub-Key`. Give `UserId` (a Jellyfin user id) instead of `To` to use the address on file for that person. The message goes out in the configured look. The key is made on first start and kept in the plugin's settings file (`plugins/configurations/Jellyfin.Plugin.EmailHub.xml`), where other plugins on the server can read it; the General tab can make a new one.
 
-### Seerr's own "Email Hub" email
+### Seerr's own "Request Available" email
 
 Seerr can send a similar email itself (Settings, Notifications, Email). If you use this plugin, turn that one off so people don't get two. This plugin adds an email that follows what is really on your Jellyfin server, a link that opens the title in Jellyfin, the same look as your other plugin emails, and a switch to leave out particular people.
 
