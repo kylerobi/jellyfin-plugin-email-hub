@@ -26,7 +26,7 @@ public record SeerrRequest(
     string UserName,
     string? UserEmail);
 
-public record MediaInfo(string Title, string? Year, string? PosterUrl, Dictionary<int, int> SeasonStatus);
+public record MediaInfo(string Title, string? Year, string? PosterUrl, Dictionary<int, int> SeasonStatus, int? AiringSeason = null);
 
 /// <summary>Reads requests and titles from Seerr (or Jellyseerr) with its API key.</summary>
 public class SeerrClient
@@ -124,7 +124,7 @@ public class SeerrClient
             by?["email"]?.ToString());
     }
 
-    /// <summary>Title, year and poster of a movie or show, plus which seasons of a show are available.</summary>
+    /// <summary>Title, year and poster of a movie or show, plus which seasons of a show are available and which one is airing.</summary>
     public async Task<MediaInfo> GetMediaAsync(PluginConfiguration config, SeerrRequest req, CancellationToken ct)
     {
         using var client = Create(config);
@@ -150,7 +150,7 @@ public class SeerrClient
             }
         }
 
-        return new MediaInfo(title, year, string.IsNullOrEmpty(poster) ? null : "https://image.tmdb.org/t/p/w185" + poster, seasons);
+        return new MediaInfo(title, year, string.IsNullOrEmpty(poster) ? null : "https://image.tmdb.org/t/p/w185" + poster, seasons, o["nextEpisodeToAir"]?["seasonNumber"]?.GetValue<int>());
     }
 
     private HttpClient Create(PluginConfiguration config)

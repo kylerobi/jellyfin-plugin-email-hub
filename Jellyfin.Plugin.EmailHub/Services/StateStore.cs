@@ -10,10 +10,13 @@ public class Entry
 {
     public int RequestId { get; set; }
 
-    /// <summary>sent, baseline (already available when the plugin first ran), skipped, failed (gave up) or no-email (will retry).</summary>
+    /// <summary>sent, queued (ready, waiting to be combined), baseline (already available when the plugin first ran), skipped, failed (gave up) or no-email (will retry).</summary>
     public string Status { get; set; } = string.Empty;
 
     public DateTime Utc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>When the plugin first saw something new to email about; cleared once it's emailed.</summary>
+    public DateTime? ReadyUtc { get; set; }
 
     public string? Title { get; set; }
 
@@ -29,12 +32,18 @@ public class Entry
     /// <summary>Seasons already emailed about (shows only).</summary>
     public List<int> Seasons { get; set; } = new();
 
+    /// <summary>Episodes already emailed about while their season was airing, as "season x episode".</summary>
+    public List<string> Episodes { get; set; } = new();
+
     public bool Done => Status is "sent" or "baseline" or "skipped" or "failed";
 }
 
 public class StateData
 {
     public DateTime? BaselineUtc { get; set; }
+
+    /// <summary>When episode emails were turned on. Episodes added before that aren't announced.</summary>
+    public DateTime? EpisodesSinceUtc { get; set; }
 
     public List<Entry> Entries { get; set; } = new();
 }
@@ -62,6 +71,21 @@ public class StateStore
     public DateTime? BaselineUtc
     {
         get { lock (_lock) { return _data.BaselineUtc; } }
+    }
+
+    /// <summary>Notes when episode emails were turned on or off, and returns when they were turned on.</summary>
+    public DateTime? EpisodesSince(bool on)
+    {
+        lock (_lock)
+        {
+            if (on != _data.EpisodesSinceUtc.HasValue)
+            {
+                _data.EpisodesSinceUtc = on ? DateTime.UtcNow : null;
+                Save();
+            }
+
+            return _data.EpisodesSinceUtc;
+        }
     }
 
     public Entry? Get(int requestId)

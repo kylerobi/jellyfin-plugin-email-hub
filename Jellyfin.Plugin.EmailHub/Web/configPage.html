@@ -29,6 +29,8 @@
                 #EmailHubPage .eh-inline { display: flex; flex-wrap: wrap; gap: .6em; align-items: flex-end; }
                 #EmailHubPage .eh-inline > button { height: 2.7em; padding-top: 0; padding-bottom: 0; }
                 #EmailHubPage .eh-inline > .inputContainer { flex: 1 1 14em; max-width: 26em; margin: 0; }
+                #EmailHubPage .eh-picture { align-items: center; }
+                #EmailHubPage .eh-picture img { max-height: 64px; max-width: 240px; background: #fff; border-radius: 8px; padding: 6px; }
                 #EmailHubPage .eh-card button.raised, #EmailHubPage .eh-card a.raised, #EmailHubPage .eh-users button.raised { margin: 0; }
                 #EmailHubPage .eh-actions { display: flex; flex-wrap: wrap; gap: .6em; margin-top: .9em; }
                 #EmailHubPage .eh-source { display: flex; gap: .9em; padding: 1em 0; border-top: 1px solid rgba(128,128,128,.2); }
@@ -134,7 +136,7 @@
             <div class="eh-tab" data-tab="requests">
                 <section class="eh-card">
                     <h2>Tell people their request is ready</h2>
-                    <p class="eh-lead">People get one email when something they requested in Seerr becomes available.</p>
+                    <p class="eh-lead">People get an email when something they requested in Seerr becomes available. Titles that arrive close together share one email.</p>
                     <div class="eh-opt">
                         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="Enabled" /><span>Send request emails</span></label>
                         <div class="eh-more">Seerr can send its own "Request Available" email too. Turn that one off in Seerr (Settings → Notifications → Email) so people don't get two. Turning this off doesn't stop other plugins sending through Email Hub.</div>
@@ -146,18 +148,33 @@
                         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyShows" /><span>For shows</span></label>
                     </div>
                     <div class="eh-opt">
-                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyPartialShows" /><span>Also email as each requested season arrives</span></label>
-                        <div class="fieldDescription">Off: one email once every requested season is ready.</div>
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyPartialShows" /><span>Email as each requested season is ready</span></label>
+                        <div class="fieldDescription">A season counts once all its episodes are in. Off: one email once every requested season is ready.</div>
+                    </div>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyEpisodes" /><span>Email new episodes of shows still airing</span></label>
+                        <div class="fieldDescription">For a requested season that gets new episodes each week.</div>
+                        <div class="eh-more">Only while more episodes of that season are still to air, and only episodes that aired in the last two weeks and were added after you turned this on. Older episodes being filled in, and seasons released all at once, don't send episode emails. The last episode sends the usual season email instead.</div>
                     </div>
                 </section>
                 <section class="eh-card">
-                    <h2>Watch now button</h2>
-                    <div class="inputContainer"><input is="emby-input" type="text" data-key="PublicUrl" placeholder="https://jellyfin.example.com" label="Public Jellyfin address" /><div class="fieldDescription">The address people open Jellyfin on. The button opens the title there.</div><div class="eh-more">For example https://jellyfin.example.com, with your base URL on the end if you use one (https://example.com/jellyfin). If you leave it blank, the button opens the title in Seerr instead.</div></div>
+                    <h2>Button in the email</h2>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="PublicUrl" placeholder="https://jellyfin.example.com" label="Public Jellyfin address" /><div class="fieldDescription">The address people open Jellyfin on.</div><div class="eh-more">For example https://jellyfin.example.com, with your base URL on the end if you use one (https://example.com/jellyfin). If you leave it blank, the button opens the title in Seerr instead.</div></div>
+                    <div class="inputContainer">
+                        <label class="inputLabel" for="ButtonOpens">The button opens</label>
+                        <select class="eh-select" id="ButtonOpens" data-key="ButtonOpens">
+                            <option value="recent">The recently added list</option>
+                            <option value="title">The title</option>
+                        </select>
+                        <div class="fieldDescription">Each title in the email also links to its own page.</div>
+                        <div class="eh-more">The recently added list is a page in this plugin with the newest movies and shows from every library the person can see. It uses their Jellyfin sign-in in that browser. With "The title", an email about several titles opens Jellyfin's home page.</div>
+                    </div>
                 </section>
                 <section class="eh-card">
-                    <h2>Limits</h2>
+                    <h2>Timing</h2>
                     <div class="eh-grid">
                     <div class="inputContainer"><input is="emby-input" type="number" data-key="CheckMinutes" min="1" max="1440" label="Check Seerr every (minutes)" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="number" data-key="CombineMinutes" min="0" max="1440" label="Wait to combine (minutes)" /><div class="eh-more">After a request is ready, the plugin waits this long for that person's other requests, then sends one email about all of them. 0 sends at the next check; titles found in the same check still share an email.</div></div>
                     <div class="inputContainer"><input is="emby-input" type="number" data-key="MaxPerCheck" min="1" max="500" label="Most emails per check" /><div class="eh-more">Keeps a large batch from going out all at once. The rest are sent by the next checks.</div></div>
                     </div>
                 </section>
@@ -217,7 +234,7 @@
                     <button is="emby-button" type="button" data-import="AccountRequests" class="raised emby-button"><span>Copy from Account Requests</span></button>
                     <button is="emby-button" type="button" data-import="PasswordReset" class="raised emby-button"><span>Copy from Password Reset</span></button>
                     </div>
-                    <div class="fieldDescription" style="margin-bottom:1.1em">Fills these in, and the Seerr connection, from that plugin if you use it.</div>
+                    <div class="fieldDescription" style="margin-bottom:1.1em">Copies that plugin's mail server, logo, colours, Seerr connection and public Jellyfin address into this page. Its messages and people's addresses aren't copied. Nothing is kept until you save.</div>
                     <div class="eh-msg" id="ImportMsg"></div>
                     <div class="eh-grid">
                     <div class="inputContainer"><input is="emby-input" type="text" data-key="SmtpHost" placeholder="smtp.example.com" label="Server" /></div>
@@ -235,6 +252,7 @@
                 </section>
                 <section class="eh-card">
                     <h2>Look</h2>
+                    <p class="eh-lead">Used for every email sent through Email Hub, from any plugin.</p>
                     <div class="inputContainer">
                         <label class="inputLabel" for="LookMode">Emails look like</label>
                         <select class="eh-select" id="LookMode">
@@ -250,8 +268,23 @@
                     <div class="eh-grid">
                     <div class="inputContainer eh-colour"><input is="emby-input" type="text" data-key="EmailAccentColor" placeholder="#00a4dc" label="Accent colour (buttons, links)" /><input type="color" data-for="EmailAccentColor" aria-label="Pick the accent colour" /></div>
                     <div class="inputContainer eh-colour"><input is="emby-input" type="text" data-key="EmailHeaderColor" placeholder="Same as accent" label="Header colour (blank = accent)" /><input type="color" data-for="EmailHeaderColor" aria-label="Pick the header colour" /></div>
-                    <div class="inputContainer"><input is="emby-input" type="text" data-key="EmailLogoUrl" placeholder="https://…/logo.png" label="Logo (blank = server name)" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="EmailLogoUrl" placeholder="https://…/logo.png" label="Logo address (if none uploaded)" /></div>
                     </div>
+                    <div class="inputContainer" style="margin-top:1.1em">
+                        <label class="inputLabel" for="LogoFile">Logo</label>
+                        <div class="eh-inline eh-picture"><img id="LogoImage" alt="Current logo" hidden /><input type="file" id="LogoFile" accept="image/png,image/jpeg,image/gif" data-picture="logo" hidden />
+                        <button is="emby-button" type="button" class="raised emby-button" data-pick="logo"><span>Choose a logo</span></button>
+                        <button is="emby-button" type="button" class="raised emby-button" data-clear="logo" hidden><span>Remove</span></button></div>
+                        <div class="fieldDescription">PNG, JPEG or GIF, up to 1 MB. Shown over the header colour. With no logo, the header shows the server's name.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel" for="BannerFile">Banner</label>
+                        <div class="eh-inline eh-picture"><img id="BannerImage" alt="Current banner" hidden /><input type="file" id="BannerFile" accept="image/png,image/jpeg,image/gif" data-picture="banner" hidden />
+                        <button is="emby-button" type="button" class="raised emby-button" data-pick="banner"><span>Choose a banner</span></button>
+                        <button is="emby-button" type="button" class="raised emby-button" data-clear="banner" hidden><span>Remove</span></button></div>
+                        <div class="fieldDescription">A wide picture across the top, in place of the logo and header colour. 1120 pixels wide looks sharp.</div>
+                    </div>
+                    <div class="eh-msg" id="PictureMsg"></div>
                     </div>
                 </section>
                 <section class="eh-card">
@@ -261,14 +294,18 @@
                     <details class="eh-fold">
                         <summary>Edit the message</summary>
                         <div class="inputContainer"><label class="inputLabel">Message (HTML)</label><textarea class="eh-code" data-key="Body" rows="12" spellcheck="false"></textarea>
-                        <div class="fieldDescription">Placeholders like {title} and {watchUrl} are filled in.</div>
-                        <div class="eh-more">{username}: their username. {title}, {year}: the movie or show. {type}: "movie" or "show". {details}: the year, seasons and 4K. {posterCell}: the poster, as a table cell. {watchUrl}: where the button goes. {serverName}: your server's name. {accentColor}: the accent colour.</div></div>
+                        <div class="fieldDescription">Placeholders like {items} and {buttonUrl} are filled in.</div>
+                        <div class="eh-more">{items}: a card for each title, with its poster. A message without it can't be combined, so each title gets its own email. {username}: their username. {heading}, {intro}: wording that fits one or several titles. {count}: how many titles. {title}: the title, or "The Matrix and 2 more". {buttonUrl}, {buttonText}: the button. For a single title: {year}, {type} ("movie" or "show"), {details} (year, seasons, 4K), {posterCell} (the poster, as a table cell) and {watchUrl}. {serverName}: your server's name. {accentColor}: the accent colour.</div></div>
                         <button is="emby-button" type="button" id="DefaultTemplateBtn" class="raised emby-button"><span>Use the default email</span></button>
                     </details>
                 </section>
                 <section class="eh-card">
                     <h2>Preview</h2>
                     <p class="eh-lead">Updates as you edit, before you save.</p>
+                    <div class="inputContainer">
+                        <label class="inputLabel" for="PreviewSeveral">Show an email with</label>
+                        <select class="eh-select" id="PreviewSeveral"><option value="">One title</option><option value="1">Several titles</option></select>
+                    </div>
                     <div class="eh-mail">
                         <div class="eh-mail-subject" id="PreviewSubject"></div>
                         <iframe id="PreviewFrame" title="Email preview" sandbox="allow-same-origin" tabindex="-1"></iframe>
@@ -357,7 +394,7 @@
             });
 
             // ---------- activity ----------
-            var RESULTS = { sent: ['ok', 'Emailed'], waiting: ['wait', 'More seasons to come'], retry: ['wait', 'Will try again'], failed: ['bad', 'Failed'], skipped: ['none', 'Turned off for them'], 'no-email': ['none', 'No email address'] };
+            var RESULTS = { sent: ['ok', 'Emailed'], queued: ['wait', 'Waiting to combine'], waiting: ['wait', 'More to come'], retry: ['wait', 'Will try again'], failed: ['bad', 'Failed'], skipped: ['none', 'Turned off for them'], 'no-email': ['none', 'No email address'] };
 
             function loadStatus() {
                 return api('GET', 'EmailHub/Status').then(function (s) {
@@ -500,6 +537,53 @@
                 if (go) page.querySelector('#Tabs button[data-tab="' + go + '"]').click();
             });
 
+            // ---------- logo and banner ----------
+            // What's on the page now, as data: addresses. Changed ones are uploaded by Save.
+            var pictures = { logo: '', banner: '' }, changed = {};
+            function showPicture(kind) {
+                var img = $(kind === 'logo' ? 'LogoImage' : 'BannerImage');
+                img.hidden = !pictures[kind];
+                if (pictures[kind]) img.src = pictures[kind]; else img.removeAttribute('src');
+                page.querySelector('[data-clear="' + kind + '"]').hidden = !pictures[kind];
+            }
+            function setPicture(kind, data) {
+                pictures[kind] = data;
+                changed[kind] = true;
+                showPicture(kind);
+                setDirty(true);
+                preview();
+            }
+            function loadPictures() {
+                return api('GET', 'EmailHub/Email/Images').then(function (r) {
+                    pictures = { logo: r.logo, banner: r.banner };
+                    changed = {};
+                    showPicture('logo');
+                    showPicture('banner');
+                }, fail('PictureMsg'));
+            }
+            function savePictures() {
+                return Promise.all(Object.keys(changed).map(function (kind) {
+                    return api('POST', 'EmailHub/Email/Images/' + kind, { Data: pictures[kind] }).then(function () { delete changed[kind]; });
+                }));
+            }
+            all('[data-pick]').forEach(function (b) {
+                b.addEventListener('click', function () { page.querySelector('[data-picture="' + b.getAttribute('data-pick') + '"]').click(); });
+            });
+            all('[data-clear]').forEach(function (b) {
+                b.addEventListener('click', function () { setPicture(b.getAttribute('data-clear'), ''); });
+            });
+            all('[data-picture]').forEach(function (input) {
+                input.addEventListener('change', function () {
+                    var file = input.files[0];
+                    input.value = '';
+                    if (!file) return;
+                    if (!/^image\/(png|jpeg|gif)$/.test(file.type) || file.size > 1000000) { say('PictureMsg', 'Choose a PNG, JPEG or GIF of at most 1 MB.', 'err'); return; }
+                    var reader = new FileReader();
+                    reader.onload = function () { say('PictureMsg', ''); setPicture(input.getAttribute('data-picture'), reader.result); };
+                    reader.readAsDataURL(file);
+                });
+            });
+
             var previewTimer = null, previewCount = 0;
             function preview() {
                 clearTimeout(previewTimer);
@@ -507,11 +591,15 @@
                 var c = Object.assign({}, config), mine = ++previewCount;
                 collect(c);
                 api('POST', 'EmailHub/Email/Preview', {
+                    Several: !!$('PreviewSeveral').value,
+                    ButtonOpens: c.ButtonOpens,
                     EmailStyled: c.EmailStyled,
                     EmailUseAccountRequestsLook: c.EmailUseAccountRequestsLook,
                     EmailAccentColor: c.EmailAccentColor,
                     EmailHeaderColor: c.EmailHeaderColor,
                     EmailLogoUrl: c.EmailLogoUrl,
+                    Logo: pictures.logo,
+                    Banner: pictures.banner,
                     Subject: c.Subject,
                     Body: c.Body,
                     PublicUrl: c.PublicUrl
@@ -538,6 +626,7 @@
                     showWhen();
                     showColours();
                     if (e.target.matches('[data-key], [data-for], #LookMode, .eh-person')) { setDirty(true); previewSoon(); }
+                    else if (n === 'change' && e.target === $('PreviewSeveral')) preview();
                 });
             });
 
@@ -580,7 +669,7 @@
                 var people = all('.eh-person');
                 // Left alone if the list couldn't be loaded.
                 if (people.length) config.ExcludedUsers = people.filter(function (b) { return !b.checked; }).map(function (b) { return b.getAttribute('data-id'); });
-                return ApiClient.updatePluginConfiguration(pluginId, config).then(function (r) { setDirty(false); showSetup(); loadUsers(); return r; });
+                return savePictures().then(function () { return ApiClient.updatePluginConfiguration(pluginId, config); }).then(function (r) { setDirty(false); showSetup(); loadUsers(); return r; });
             }
 
             $('EmailHubForm').addEventListener('submit', function (e) {
@@ -597,7 +686,7 @@
             });
             $('TestEmailBtn').addEventListener('click', function () {
                 say('EmailMsg', 'Sending…');
-                save().then(function () { return api('POST', 'EmailHub/Email/Test', { To: $('TestEmailTo').value }); })
+                save().then(function () { return api('POST', 'EmailHub/Email/Test', { To: $('TestEmailTo').value, Several: !!$('PreviewSeveral').value }); })
                     .then(function (r) { say('EmailMsg', r.message, 'ok'); }, fail('EmailMsg'));
             });
             $('NewKeyBtn').addEventListener('click', function () {
@@ -615,7 +704,16 @@
                             if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
                             n++;
                         });
+                        if (r.logo !== undefined) {
+                            // A copied look only shows when the emails use their own.
+                            $('LookMode').value = 'own';
+                            setPicture('logo', r.logo);
+                            n++;
+                        }
+                        showWhen();
+                        showColours();
                         setDirty(true);
+                        preview();
                         say('ImportMsg', 'Copied ' + n + ' settings. Check them, then press Save.', 'ok');
                     }, fail('ImportMsg'));
                 });
@@ -629,7 +727,7 @@
                     config = c;
                     fill();
                     if (!infoized) { infoize(); infoized = true; }
-                    return Promise.all([loadStatus(), loadUsers()]);
+                    return Promise.all([loadStatus(), loadUsers(), loadPictures().then(preview)]);
                 }).finally(function () { Dashboard.hideLoadingMsg(); showSave(); });
             });
         })();

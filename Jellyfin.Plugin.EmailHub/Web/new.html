@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Recently added · {serverName}</title>
+<style>
+:root { color-scheme: dark; --accent: {accentColor}; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #101010; color: #eee; font: 16px/1.4 "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1400px; margin: 0 auto; padding: 24px 20px 60px; }
+header { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 22px; }
+h1 { font-size: 1.6rem; margin: 0; flex: 1 1 auto; }
+a { color: inherit; text-decoration: none; }
+.button, .filters button { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 9px 20px; cursor: pointer; background: #2a2a2a; color: #eee; }
+.button.main, .filters button[aria-pressed=true] { background: var(--accent); color: #fff; }
+.filters { display: flex; gap: 8px; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; margin: 0; padding: 0; list-style: none; }
+.poster { aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: #222; display: flex; align-items: center; justify-content: center; text-align: center; color: #999; padding: 0; }
+.poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#list a:hover .poster { box-shadow: 0 0 0 3px var(--accent); }
+.name { font-weight: 600; margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { color: #a5a5a5; font-size: .88rem; }
+#message { color: #bbb; }
+[hidden] { display: none !important; }
+@media (max-width: 480px) { #list { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 12px; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Recently added</h1>
+<div class="filters" id="filters" hidden>
+<button type="button" data-type="" aria-pressed="true">All</button>
+<button type="button" data-type="Movie" aria-pressed="false">Movies</button>
+<button type="button" data-type="Series" aria-pressed="false">Shows</button>
+</div>
+<a class="button" href="../web/">Open {serverName}</a>
+</header>
+<div id="message" role="status">Loading…</div>
+<ul id="list"></ul>
+</main>
+<script>
+(function () {
+    var list = document.getElementById('list'), message = document.getElementById('message'), items = [];
+
+    function signIn() {
+        message.textContent = 'Sign in to see what’s new. ';
+        var a = document.createElement('a');
+        a.className = 'button main';
+        a.href = '../web/';
+        a.textContent = 'Sign in';
+        var p = document.createElement('p');
+        p.appendChild(a);
+        message.appendChild(p);
+    }
+
+    function get(path, token) {
+        return fetch('../' + path, { headers: token ? { Authorization: 'MediaBrowser Token="' + token + '"' } : {} }).then(function (r) {
+            if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+            return r.json();
+        });
+    }
+
+    function draw(type) {
+        list.textContent = '';
+        var shown = items.filter(function (i) { return !type || (i.Type === 'Movie') === (type === 'Movie'); });
+        message.textContent = shown.length ? '' : 'Nothing here yet.';
+        shown.forEach(function (i) {
+            var li = document.createElement('li'), a = document.createElement('a'), poster = document.createElement('div');
+            var name = document.createElement('div'), sub = document.createElement('div');
+            // A lone new episode or season is shown under its show.
+            var title = i.SeriesName || i.Name || '';
+            a.href = '../web/#/details?id=' + encodeURIComponent(i.Id);
+            poster.className = 'poster';
+            var tag = i.ImageTags && i.ImageTags.Primary, id = i.Id;
+            if (i.SeriesId && i.SeriesPrimaryImageTag) { id = i.SeriesId; tag = i.SeriesPrimaryImageTag; }
+            if (tag) {
+                var img = document.createElement('img');
+                img.loading = 'lazy';
+                img.alt = '';
+                img.src = '../Items/' + encodeURIComponent(id) + '/Images/Primary?fillWidth=320&quality=90&tag=' + encodeURIComponent(tag);
+                poster.appendChild(img);
+            } else {
+                poster.textContent = title;
+            }
+            name.className = 'name';
+            name.textContent = name.title = title;
+            sub.className = 'sub';
+            sub.textContent = i.SeriesName ? i.Name : [i.ProductionYear, i.Type === 'Series' && i.ChildCount ? i.ChildCount + ' new' + (i.ChildCount === 1 ? ' episode' : ' episodes') : ''].filter(Boolean).join(' · ');
+            a.append(poster, name, sub);
+            li.appendChild(a);
+            list.appendChild(li);
+        });
+    }
+
+    document.getElementById('filters').addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        draw(b.getAttribute('data-type'));
+    });
+
+    get('System/Info/Public').then(function (info) {
+        var servers = [];
+        // The sign-in Jellyfin's own web client keeps in this browser.
+        try { servers = JSON.parse(localStorage.getItem('jellyfin_credentials')).Servers || []; } catch (e) { /* not signed in */ }
+        var me = servers.filter(function (s) { return s.Id === info.Id && s.AccessToken; })[0];
+        if (!me) return signIn();
+        return get('Items/Latest?Limit=60&GroupItems=true&IncludeItemTypes=Movie,Episode&Fields=ChildCount&EnableImageTypes=Primary&ImageTypeLimit=1', me.AccessToken).then(function (r) {
+            items = r;
+            document.getElementById('filters').hidden = false;
+            draw('');
+        });
+    }).catch(function (e) {
+        if (e.status === 401) signIn();
+        else message.textContent = 'The list couldn’t be loaded. Try again in a moment.';
+    });
+})();
+</script>
+</body>
+</html>
