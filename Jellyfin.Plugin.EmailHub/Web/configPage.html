@@ -381,7 +381,14 @@
                         <div class="fieldDescription" id="SendFromNote"></div>
                         <div class="eh-more">Everyone else gets "not found", even with the right key. Requests that come through a reverse proxy or tunnel count as coming from outside, wherever it runs.</div>
                     </div>
-                    <div class="inputContainer"><input is="emby-input" type="text" id="SendUrl" readonly label="Send address" /><div class="fieldDescription">POST a JSON message here with the key in the X-EmailHub-Key header.</div><div class="eh-more">The message has To (an address) or UserId (a Jellyfin user, whose address is looked up), Subject and Html. The key is kept in this plugin's settings file on the server, where other plugins can read it.</div></div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="text" id="SendUrl" label="Send address" autocomplete="off" spellcheck="false" />
+                        <input type="hidden" data-key="SendAddress" />
+                        <div class="fieldDescription" id="SendUrlNote"></div>
+                        <div class="eh-more">Type your own address if you like, such as http://172.17.0.1:8096/my-mail. The part after the port can be anything, and it replaces /EmailHub/Send. The part before it has to be an address that already reaches Jellyfin.<br><br>Scripts POST a JSON message here with the key in the X-EmailHub-Key header. The message has To (an address) or UserId (a Jellyfin user, whose address is looked up), Subject and Html. The key is kept in this plugin's settings file on the server.</div>
+                    </div>
+                    <button is="emby-button" type="button" id="SendDefaultBtn" class="raised emby-button"><span>Restore default</span></button>
+                    <div class="fieldDescription">Puts both settings back to localhost and /EmailHub/Send. Takes effect when you save.</div>
                     <div class="eh-divide">
                     <button is="emby-button" type="button" id="NewKeyBtn" class="raised emby-button"><span>Make a new key</span></button>
                     <div class="fieldDescription">The old key stops working right away. Scripts that use it need the new one.</div>
@@ -620,13 +627,47 @@
 
             // The address scripts should use, which depends on where they're allowed to connect from.
             var sendPort = 8096, sendPath = '/EmailHub/Send';
-            function showSendAddress() {
+            var ownAddress = page.querySelector('[data-key="SendAddress"]');
+            function defaultAddress() {
                 var from = $('SendFrom').value;
-                $('SendUrl').value = from === 'any' ? ApiClient.getUrl('EmailHub/Send') : 'http://' + (from === 'lan' ? 'YOUR-SERVER-IP' : 'localhost') + ':' + sendPort + sendPath;
+                return from === 'any' ? ApiClient.getUrl('EmailHub/Send') : 'http://' + (from === 'lan' ? 'YOUR-SERVER-IP' : 'localhost') + ':' + sendPort + sendPath;
+            }
+            // What's wrong with the typed address, or nothing.
+            function addressProblem() {
+                var v = ownAddress.value.trim(), u;
+                if (!v) return '';
+                try { u = new URL(v); } catch (e) { u = null; }
+                if (!u || !/^https?:\/\//i.test(v)) return 'Type a full address, starting with http:// or https://.';
+                if (u.search || u.hash || u.username || u.password) return "The address can't contain ?, # or a sign-in.";
+                return '';
+            }
+            function showSendAddress() {
+                var from = $('SendFrom').value, own = ownAddress.value.trim(), problem = addressProblem(), note = 'POST a JSON message here with the key in the X-EmailHub-Key header.';
+                if (document.activeElement !== $('SendUrl')) $('SendUrl').value = own || defaultAddress();
+                if (own && !problem) {
+                    var u = new URL(own), local = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname);
+                    if (from === 'server' && !local) note = 'Only this server (localhost) is allowed above, so this address will get "not found". Choose the home network option to use it.';
+                    else if (from !== 'any' && u.protocol === 'https:') note = 'https usually goes through a reverse proxy, which counts as coming from outside. Use the direct http address, or allow anyone with the key.';
+                    else if (/^\/*$/.test(u.pathname)) note = 'Nothing after the port, so scripts still need to add ' + sendPath + '.';
+                }
+                $('SendUrlNote').textContent = problem || note;
+                $('SendUrlNote').classList.toggle('eh-err', !!problem);
                 $('SendFromNote').textContent = from === 'any' ? 'If Jellyfin can be reached from the internet, so can this address. The key still protects it.'
                     : from === 'lan' ? 'Containers and devices with a private address, connecting to Jellyfin directly.'
                     : 'If Jellyfin runs in Docker, that means inside its own container. Scripts on the host need the home network option.';
             }
+            $('SendUrl').addEventListener('input', function () {
+                var v = $('SendUrl').value.trim();
+                ownAddress.value = v === defaultAddress() ? '' : v;
+                showSendAddress();
+            });
+            $('SendUrl').addEventListener('blur', function () { setTimeout(showSendAddress); });
+            $('SendDefaultBtn').addEventListener('click', function () {
+                $('SendFrom').value = 'server';
+                ownAddress.value = '';
+                showSendAddress();
+                setDirty(true);
+            });
 
             // What still has to be filled in, from the saved settings.
             function showSetup() {
@@ -730,7 +771,7 @@
                 $('EmailHubForm').addEventListener(n, function (e) {
                     showWhen();
                     showColours();
-                    if (e.target.matches('[data-key], [data-for], #LookMode, .eh-person')) { setDirty(true); previewSoon(); }
+                    if (e.target.matches('[data-key], [data-for], #LookMode, #SendUrl, .eh-person')) { setDirty(true); previewSoon(); }
                     else if (n === 'change' && e.target === $('PreviewSeveral')) preview();
                 });
             });
@@ -770,6 +811,11 @@
             }
 
             function save() {
+                if (addressProblem()) {
+                    page.querySelector('#Tabs button[data-tab="plugins"]').click();
+                    $('SendUrl').focus();
+                    return Promise.reject(new Error('Fix the send address on the Other plugins tab first.'));
+                }
                 collect(config);
                 var people = all('.eh-person');
                 // Left alone if the list couldn't be loaded.

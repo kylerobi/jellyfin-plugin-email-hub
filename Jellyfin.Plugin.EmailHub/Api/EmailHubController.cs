@@ -102,7 +102,7 @@ public class EmailHubController : ControllerBase
     {
         public void OnAuthorization(AuthorizationFilterContext context)
         {
-            if (!SendAccess.Allowed(Config.SendFrom, context.HttpContext))
+            if (!SendAccess.Allowed(Config.SendFrom, context.HttpContext) || !SendAddressHook.RightAddress(Config.SendAddress, context.HttpContext))
             {
                 // As if there were nothing here.
                 context.Result = new NotFoundResult();
@@ -213,7 +213,7 @@ public class EmailHubController : ControllerBase
             lastError = _notifier.LastError,
             baseline = _state.BaselineUtc,
             sendPort = _notifier.HttpPort,
-            sendPath = Request.PathBase + "/EmailHub/Send",
+            sendPath = Request.PathBase + SendAddressHook.DefaultPath,
             sent = _state.EmailedCount(),
             noEmail = _state.Count("no-email"),
             recent = _state.Recent(50).Select(e => new
