@@ -24,10 +24,11 @@ public class EmailHubController : ControllerBase
     private readonly StateStore _state;
     private readonly LogStore _log;
     private readonly EmailLookup _lookup;
+    private readonly SeerrAddresses _seerrAddresses;
     private readonly IUserManager _users;
     private readonly string _configurationsPath;
 
-    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, LogStore log, EmailLookup lookup, IUserManager users, IApplicationPaths paths)
+    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, LogStore log, EmailLookup lookup, SeerrAddresses seerrAddresses, IUserManager users, IApplicationPaths paths)
     {
         _notifier = notifier;
         _seerr = seerr;
@@ -35,6 +36,7 @@ public class EmailHubController : ControllerBase
         _state = state;
         _log = log;
         _lookup = lookup;
+        _seerrAddresses = seerrAddresses;
         _users = users;
         _configurationsPath = paths.PluginConfigurationsPath;
     }
@@ -136,7 +138,7 @@ public class EmailHubController : ControllerBase
         var to = body.To?.Trim();
         if (string.IsNullOrEmpty(to) && body.UserId is { } id)
         {
-            to = _lookup.Find(Config, id, null)?.Email;
+            to = (await _lookup.FindAsync(Config, id, ct).ConfigureAwait(false))?.Email;
         }
 
         if (!EmailLookup.LooksLikeEmail(to))
@@ -247,15 +249,17 @@ public class EmailHubController : ControllerBase
     }
 
     [HttpGet("Users")]
-    public IActionResult Users()
+    public async Task<IActionResult> Users(CancellationToken ct)
     {
         var c = Config;
+        await _seerrAddresses.RefreshAsync(c, ct).ConfigureAwait(false);
         return Ok(_users.GetUsers().OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase).Select(u => new
         {
             id = u.Id,
             name = u.Username,
             excluded = c.ExcludedUsers.Contains(u.Id),
-            source = _lookup.Find(c, u.Id, null)?.Source
+            source = _lookup.Find(c, u.Id, null)?.Source,
+            seerrRead = _seerrAddresses.IsCurrent
         }));
     }
 

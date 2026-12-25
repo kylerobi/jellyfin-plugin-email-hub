@@ -16,6 +16,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
             .AddHttpMessageHandler<SameHostRedirects>();
         serviceCollection.AddSingleton<SeerrClient>();
         serviceCollection.AddSingleton<Mailer>();
+        serviceCollection.AddSingleton<SeerrAddresses>();
         serviceCollection.AddSingleton<EmailLookup>();
         serviceCollection.AddSingleton<StateStore>();
         serviceCollection.AddSingleton<LogStore>();

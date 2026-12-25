@@ -87,6 +87,33 @@ public class SeerrClient
         return result;
     }
 
+    /// <summary>The address of every Seerr user linked to a Jellyfin account. Seerr puts the user name there when it has none, so those are left out.</summary>
+    public async Task<Dictionary<Guid, string>> GetAddressesAsync(PluginConfiguration config, CancellationToken ct)
+    {
+        using var client = Create(config);
+        var result = new Dictionary<Guid, string>();
+        for (var skip = 0; skip < 20000; skip += 100)
+        {
+            using var resp = await client.GetAsync($"api/v1/user?take=100&skip={skip}", ct).ConfigureAwait(false);
+            await EnsureOk(resp, "listing users", ct).ConfigureAwait(false);
+            var results = (await resp.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false))?["results"] as JsonArray;
+            foreach (var u in results ?? new JsonArray())
+            {
+                if (Guid.TryParse(u?["jellyfinUserId"]?.ToString(), out var id) && u!["email"]?.ToString() is { } email && EmailLookup.LooksLikeEmail(email))
+                {
+                    result[id] = email.Trim();
+                }
+            }
+
+            if (results is null || results.Count < 100)
+            {
+                break;
+            }
+        }
+
+        return result;
+    }
+
     internal static SeerrRequest? Parse(JsonObject r)
     {
         var media = r["media"] as JsonObject;

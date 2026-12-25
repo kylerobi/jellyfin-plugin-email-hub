@@ -15,11 +15,13 @@ namespace Jellyfin.Plugin.EmailHub.Services;
 public class EmailLookup
 {
     private readonly string _configs;
+    private readonly SeerrAddresses _seerr;
     private readonly ILogger<EmailLookup> _logger;
 
-    public EmailLookup(IApplicationPaths paths, ILogger<EmailLookup> logger)
+    public EmailLookup(IApplicationPaths paths, SeerrAddresses seerr, ILogger<EmailLookup> logger)
     {
         _configs = paths.PluginConfigurationsPath;
+        _seerr = seerr;
         _logger = logger;
     }
 
@@ -39,7 +41,22 @@ public class EmailLookup
         return MailAddress.TryCreate(value.Trim(), out var parsed) && parsed.Address == value.Trim();
     }
 
-    /// <summary>The address to use and where it came from, or null when there is none.</summary>
+    /// <summary>The same for a person who isn't tied to a request. Asks Seerr for its addresses first if they aren't known yet or are old.</summary>
+    public async Task<(string Email, string Source)?> FindAsync(PluginConfiguration c, Guid userId, CancellationToken ct)
+    {
+        if (Find(c, userId, null) is { Source: not "Seerr" } found)
+        {
+            return found;
+        }
+
+        await _seerr.RefreshAsync(c, ct).ConfigureAwait(false);
+        return Find(c, userId, null);
+    }
+
+    /// <summary>
+    /// The address to use and where it came from, or null when there is none. <paramref name="seerrEmail"/> is the one that came
+    /// with a request, if there is one.
+    /// </summary>
     public (string Email, string Source)? Find(PluginConfiguration c, Guid? userId, string? seerrEmail)
     {
         if (userId is { } id)
@@ -55,7 +72,8 @@ public class EmailLookup
             }
         }
 
-        return LooksLikeEmail(seerrEmail) ? (seerrEmail!.Trim(), "Seerr") : null;
+        var fromSeerr = LooksLikeEmail(seerrEmail) ? seerrEmail!.Trim() : userId is { } u ? _seerr.Find(u) : null;
+        return fromSeerr is null ? null : (fromSeerr, "Seerr");
     }
 
     private string? Read(string folder, string file, Func<JsonNode, bool> match, string field)

@@ -242,7 +242,7 @@
                     </div></div>
                     <div class="eh-source"><span class="eh-num">3</span><div>
                         <strong>Seerr</strong>
-                        <div class="fieldDescription">The address on the Seerr account that made the request.</div>
+                        <div class="fieldDescription">The address on their Seerr account.</div>
                     </div></div>
                 </section>
                 <section class="eh-card">
@@ -526,7 +526,7 @@
                 return api('GET', 'EmailHub/Users').then(function (users) {
                     say('UsersMsg', '');
                     $('UserRows').innerHTML = users.map(function (u) {
-                        return '<tr><td><input type="checkbox" class="eh-person" data-id="' + esc(u.id) + '" aria-label="Email ' + esc(u.name) + '"' + (u.excluded ? '' : ' checked') + '></td><td>' + esc(u.name) + '</td><td>' + esc(u.source || 'Seerr, if their account has one') + '</td></tr>';
+                        return '<tr><td><input type="checkbox" class="eh-person" data-id="' + esc(u.id) + '" aria-label="Email ' + esc(u.name) + '"' + (u.excluded ? '' : ' checked') + '></td><td>' + esc(u.name) + '</td><td>' + esc(u.source || (u.seerrRead ? 'No address found' : "Not known, Seerr couldn't be read")) + '</td></tr>';
                     }).join('');
                 }, fail('UsersMsg'));
             }
