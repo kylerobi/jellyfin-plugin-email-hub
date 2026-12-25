@@ -16,6 +16,10 @@ Targets **Jellyfin 12** (.NET 10).
 - Nobody is asked for an email address. For each request the plugin uses the first it finds: the address saved by the [Password Reset](https://github.com/kylerobi/jellyfin-plugin-password-reset) plugin, the one given to [Account Requests](https://github.com/kylerobi/jellyfin-plugin-account-requests) at sign-up, then the one on the person's Seerr account. Both plugins are optional, and are only read.
 - Emails use the same look as Account Requests' emails when that plugin is installed, or your own logo, banner and colours. The look can be copied from Account Requests or Password Reset.
 
+## Logs
+
+The **Logs** tab lists what the plugin did: every email it sent (including those from other plugins and tests), emails that failed and why, titles waiting to be combined, people it couldn't email, and what the first check noted without emailing anyone. Email addresses aren't logged. The newest 1,000 lines are kept in `log.json` in the plugin's data folder, readable only by the account Jellyfin runs as.
+
 ## Sending from other plugins and scripts
 
 `POST /EmailHub/Send` with JSON `{"To": "person@example.com", "Subject": "...", "Html": "<p>...</p>"}` and the header `X-EmailHub-Key`. Give `UserId` (a Jellyfin user id) instead of `To` to use the address on file for that person. The message goes out in the configured look. The key is made on first start and kept in the plugin's settings file (`plugins/configurations/Jellyfin.Plugin.EmailHub.xml`), where other plugins on the server can read it; the Other plugins tab can make a new one.

@@ -50,6 +50,7 @@ To install a test build by hand:
 - `Web/new.html` is the recently added page (`GET /EmailHub/New`, anonymous): it only holds markup, and reads `/Items/Latest` with the token the web client keeps in `localStorage.jellyfin_credentials`.
 - Addresses come from `EmailLookup`, which only reads other plugins' files: `PasswordReset/users.json`, `AccountRequests/requests.json` (Approved), then the Seerr requester's email. Keep those file formats in step with the two plugins.
 - `Mailer` and `EmailLook` started as copies of Password Reset's, so the emails share the look of Account Requests' emails. Email Hub also has its own logo and banner uploads.
+- `LogStore` (`log.json`) feeds the Logs tab. Never put an address in it, and never let a log failure stop an email. An `Entry` that is `Noted` (waiting, no title) was only seen by the first check and nothing was sent.
 - `HubApi` is what other plugins on the server call, by reflection, to send only their content through this plugin's mail server and look. Its names and signatures are a contract with Account Requests and Password Reset.
 - `NotifyEpisodes`: episodes come from Jellyfin's library (Seerr only knows whole seasons), and only for the season in Seerr's `nextEpisodeToAir`.
 - `configPage.html` uses the same layout, styles and info popups as Password Reset's and Account Requests' settings pages (tabs, cards, `eh-more` text turned into ⓘ popups, live preview, Save bar). Keep them alike.

@@ -95,6 +95,18 @@
                 #EmailHubPage .ehInfoPopup a { color: #00a4dc; }
                 #EmailHubPage table.eh-users td:first-child:has(input) { width: 3.5em; }
                 #EmailHubPage .eh-scroll { overflow-x: auto; }
+                #EmailHubPage .eh-filters { margin: 0 0 1em; }
+                #EmailHubPage .eh-card .eh-filters select.eh-select { flex: 0 1 15em; width: auto; }
+                #EmailHubPage .eh-filters input { flex: 1 1 12em; min-width: 0; box-sizing: border-box; padding: .55em .6em; background: #292929; color: #fff; border: 1px solid rgba(255,255,255,.2); border-radius: .2em; font: inherit; }
+                #EmailHubPage #LogTable td { vertical-align: top; }
+                #EmailHubPage #LogTable td:first-child, #EmailHubPage #LogTable .eh-pill { white-space: nowrap; }
+                #EmailHubPage #LogTable .fieldDescription { overflow-wrap: anywhere; }
+                @media (max-width: 700px) {
+                    #EmailHubPage #LogTable thead { display: none; }
+                    #EmailHubPage #LogTable tr { display: block; padding: .6em 0; border-bottom: 1px solid rgba(255,255,255,.1); }
+                    #EmailHubPage #LogTable td { display: block; padding: .1em 0; border: 0; }
+                    #EmailHubPage #LogTable td:empty { display: none; }
+                }
             </style>
 
             <div class="eh-setup" id="Setup" hidden>
@@ -109,6 +121,7 @@
                 <button type="button" data-tab="seerr"><span>Seerr</span></button>
                 <button type="button" data-tab="email"><span>Email</span></button>
                 <button type="button" data-tab="plugins"><span>Other plugins</span></button>
+                <button type="button" data-tab="logs"><span>Logs</span></button>
             </div>
 
             <form id="EmailHubForm">
@@ -131,6 +144,34 @@
                         <thead><tr><th>When</th><th>Title</th><th>Person</th><th>Result</th></tr></thead>
                         <tbody id="RecentRows"></tbody>
                     </table></div>
+                </section>
+            </div>
+
+            <!-- ============ Logs ============ -->
+            <div class="eh-tab" data-tab="logs">
+                <section class="eh-card">
+                    <h2>Logs</h2>
+                    <p class="eh-lead">What Email Hub did: emails sent, emails that failed, and what the first check noted without emailing anyone. Email addresses aren't logged. The newest 1,000 lines are kept.</p>
+                    <div class="eh-inline eh-filters">
+                        <select id="LogKind" class="eh-select" aria-label="Show">
+                            <option value="">Everything</option>
+                            <option value="sent">Emails sent</option>
+                            <option value="failed">Problems</option>
+                            <option value="queued">Waiting to combine</option>
+                            <option value="noted">Noted, nothing sent</option>
+                            <option value="skipped no-email">Not emailed</option>
+                            <option value="info">Checks</option>
+                        </select>
+                        <input type="search" id="LogSearch" placeholder="Search title or person" aria-label="Search the log" autocomplete="off" />
+                        <button is="emby-button" type="button" id="LogRefresh" class="raised emby-button"><span>Refresh</span></button>
+                        <button is="emby-button" type="button" id="LogClear" class="raised emby-button"><span>Clear log</span></button>
+                    </div>
+                    <div class="eh-msg" id="LogMsg" role="status"></div>
+                    <table class="eh-users" id="LogTable" hidden>
+                        <thead><tr><th>When</th><th>What</th><th>Person</th><th>Result</th></tr></thead>
+                        <tbody id="LogRows"></tbody>
+                    </table>
+                    <div class="eh-actions"><button is="emby-button" type="button" id="LogMore" class="raised emby-button" hidden><span>Show more</span></button></div>
                 </section>
             </div>
 
@@ -382,8 +423,8 @@
 
             function setDirty(on) { $('Dirty').hidden = !on; }
 
-            // Activity and Other plugins have nothing to save.
-            function showSave() { $('SaveRow').style.display = /activity|plugins/.test(currentTab()) ? 'none' : ''; }
+            // Activity, Logs and Other plugins have nothing to save.
+            function showSave() { $('SaveRow').style.display = /activity|logs|plugins/.test(currentTab()) ? 'none' : ''; }
 
             all('#Tabs button').forEach(function (b) {
                 b.addEventListener('click', function () {
@@ -393,6 +434,7 @@
                     all('.eh-tab').forEach(function (x) { x.classList.toggle('eh-on', x.getAttribute('data-tab') === t); });
                     showSave();
                     if (t === 'activity') loadStatus();
+                    if (t === 'logs') loadLog();
                     if (t === 'email') preview();
                 });
             });
@@ -423,6 +465,40 @@
             });
             $('ResetBtn').addEventListener('click', function () {
                 api('POST', 'EmailHub/Reset').then(function (r) { say('CheckMsg', r.message, 'ok'); }, fail('CheckMsg')).then(loadStatus);
+            });
+
+            // ---------- logs ----------
+            var LOG_KINDS = { sent: ['ok', 'Emailed'], failed: ['bad', 'Problem'], queued: ['wait', 'Waiting to combine'], noted: ['none', 'Noted, not emailed'], skipped: ['none', 'Turned off for them'], 'no-email': ['none', 'No email address'], info: ['none', 'Info'] };
+            var logLines = [], logShown = 100;
+
+            function drawLog() {
+                var kinds = $('LogKind').value, find = $('LogSearch').value.trim().toLowerCase();
+                var lines = logLines.filter(function (l) {
+                    return (!kinds || kinds.split(' ').indexOf(l.kind) >= 0) && (!find || ((l.what || '') + ' ' + (l.user || '')).toLowerCase().indexOf(find) >= 0);
+                });
+                $('LogRows').innerHTML = lines.slice(0, logShown).map(function (l) {
+                    var k = LOG_KINDS[l.kind] || ['none', l.kind];
+                    return '<tr><td>' + esc(new Date(l.utc).toLocaleString()) + '</td><td>' + esc(l.what) + (l.detail ? '<div class="fieldDescription">' + esc(l.detail) + '</div>' : '') +
+                        '</td><td>' + esc(l.user) + '</td><td><span class="eh-pill ' + k[0] + '">' + esc(k[1]) + '</span></td></tr>';
+                }).join('');
+                $('LogTable').hidden = !lines.length;
+                $('LogMore').hidden = lines.length <= logShown;
+                $('LogClear').hidden = !logLines.length;
+                say('LogMsg', lines.length ? '' : logLines.length ? 'Nothing matches.' : 'Nothing logged yet.');
+            }
+            function loadLog() {
+                return api('GET', 'EmailHub/Log').then(function (r) { logLines = r; logShown = 100; drawLog(); }, fail('LogMsg'));
+            }
+            $('LogKind').addEventListener('change', function () { logShown = 100; drawLog(); });
+            $('LogSearch').addEventListener('input', function () { logShown = 100; drawLog(); });
+            // Enter would press Save, which is hidden on this tab.
+            $('LogSearch').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+            $('LogMore').addEventListener('click', function () { logShown += 100; drawLog(); });
+            $('LogRefresh').addEventListener('click', loadLog);
+            $('LogClear').addEventListener('click', function () {
+                Dashboard.confirm('This removes every line from the log. Emails already handled stay remembered.', 'Clear the log?', function (ok) {
+                    if (ok) api('DELETE', 'EmailHub/Log').then(loadLog, fail('LogMsg'));
+                });
             });
 
             // ---------- people ----------

@@ -17,6 +17,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<Mailer>();
         serviceCollection.AddSingleton<EmailLookup>();
         serviceCollection.AddSingleton<StateStore>();
+        serviceCollection.AddSingleton<LogStore>();
         serviceCollection.AddSingleton<Notifier>();
         serviceCollection.AddHostedService(p => p.GetRequiredService<Notifier>());
     }

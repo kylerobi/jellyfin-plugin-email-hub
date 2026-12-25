@@ -22,16 +22,18 @@ public class EmailHubController : ControllerBase
     private readonly SeerrClient _seerr;
     private readonly Mailer _mailer;
     private readonly StateStore _state;
+    private readonly LogStore _log;
     private readonly EmailLookup _lookup;
     private readonly IUserManager _users;
     private readonly string _configurationsPath;
 
-    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, EmailLookup lookup, IUserManager users, IApplicationPaths paths)
+    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, LogStore log, EmailLookup lookup, IUserManager users, IApplicationPaths paths)
     {
         _notifier = notifier;
         _seerr = seerr;
         _mailer = mailer;
         _state = state;
+        _log = log;
         _lookup = lookup;
         _users = users;
         _configurationsPath = paths.PluginConfigurationsPath;
@@ -137,7 +139,7 @@ public class EmailHubController : ControllerBase
 
         try
         {
-            await _mailer.SendAsync(Config, to!, body.Subject, body.Html, _notifier.ServerName, ct).ConfigureAwait(false);
+            await HubApi.SendLoggedAsync(_mailer, _log, "Sent with the key", to!, body.Subject, body.Html, _notifier.ServerName, ct).ConfigureAwait(false);
             return Ok(new { ok = true });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -218,6 +220,23 @@ public class EmailHubController : ControllerBase
         });
     }
 
+    [HttpGet("Log")]
+    public IActionResult Log() => Ok(_log.All().Select(l => new
+    {
+        utc = l.Utc,
+        kind = l.Kind,
+        what = l.What ?? (l.RequestId is { } id ? $"Request {id}" : string.Empty),
+        user = l.User,
+        detail = l.Detail
+    }));
+
+    [HttpDelete("Log")]
+    public IActionResult ClearLog()
+    {
+        _log.Clear();
+        return Ok(new { message = "Log cleared." });
+    }
+
     [HttpGet("Users")]
     public IActionResult Users()
     {
@@ -275,6 +294,7 @@ public class EmailHubController : ControllerBase
     public IActionResult Reset()
     {
         _state.Reset();
+        _log.Add(new LogLine { Kind = "info", What = "Started over", Detail = "The next check notes what's available then." });
         return Ok(new { message = "Done. The next check starts fresh from what is available then." });
     }
 
@@ -289,7 +309,7 @@ public class EmailHubController : ControllerBase
         try
         {
             var (subject, html) = _notifier.Render(Config, SampleItems(body.Several, false), "alex");
-            await _mailer.SendAsync(Config, body.To.Trim(), "Test: " + subject, html, _notifier.ServerName, ct).ConfigureAwait(false);
+            await HubApi.SendLoggedAsync(_mailer, _log, "Test from the settings page", body.To.Trim(), "Test: " + subject, html, _notifier.ServerName, ct).ConfigureAwait(false);
             return Ok(new { message = "Sent. Check that inbox (and its spam folder)." });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

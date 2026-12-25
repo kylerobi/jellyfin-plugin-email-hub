@@ -32,17 +32,20 @@ public class Notifier : BackgroundService
     private readonly Mailer _mailer;
     private readonly EmailLookup _lookup;
     private readonly StateStore _state;
+    private readonly LogStore _log;
     private readonly IServerApplicationHost _server;
     private readonly ILibraryManager _library;
     private readonly ILogger<Notifier> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public Notifier(SeerrClient seerr, Mailer mailer, EmailLookup lookup, StateStore state, IServerApplicationHost server, ILibraryManager library, ILogger<Notifier> logger)
+    public Notifier(SeerrClient seerr, Mailer mailer, EmailLookup lookup, StateStore state, LogStore log, IServerApplicationHost server, ILibraryManager library, ILogger<Notifier> logger)
     {
         _seerr = seerr;
         _mailer = mailer;
         _lookup = lookup;
         _state = state;
+        _log = log;
+        HubApi.Log = log;
         _server = server;
         _library = library;
         _logger = logger;
@@ -90,12 +93,25 @@ public class Notifier : BackgroundService
                     sent = await NotifyAsync(c, requests, ct).ConfigureAwait(false);
                 }
 
+                await AddTitlesAsync(c, requests, ct).ConfigureAwait(false);
+                if (LastError is not null)
+                {
+                    _log.Add(new LogLine { Kind = "info", What = "Checks are working again" });
+                }
+
                 LastError = null;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 // Anything that got past here would end the timer, and .NET then shuts the whole server down.
-                LastError = ex is HttpRequestException or TaskCanceledException ? "Couldn't reach Seerr: " + ex.Message : ex.Message;
+                var problem = ex is HttpRequestException or TaskCanceledException ? "Couldn't reach Seerr: " + ex.Message : ex.Message;
+                if (problem != LastError)
+                {
+                    // Once, not at every check while it lasts.
+                    _log.Add(new LogLine { Kind = "failed", What = "Check of Seerr", Detail = problem });
+                }
+
+                LastError = problem;
                 _logger.LogWarning("Email Hub check failed: {Message}", LastError);
             }
 
@@ -108,10 +124,38 @@ public class Notifier : BackgroundService
         }
     }
 
+    /// <summary>Fills in titles for log lines that only have a request number, a few at each check.</summary>
+    private async Task AddTitlesAsync(PluginConfiguration c, List<SeerrRequest> requests, CancellationToken ct)
+    {
+        var untitled = _log.Untitled();
+        var titles = new Dictionary<int, string>();
+        foreach (var r in requests.Where(r => untitled.Contains(r.Id)).Take(50))
+        {
+            try
+            {
+                titles[r.Id] = (await _seerr.GetMediaAsync(c, r, ct).ConfigureAwait(false)).Title;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogDebug("No title for request {Id}: {Message}", r.Id, ex.Message);
+            }
+        }
+
+        if (titles.Count > 0)
+        {
+            _log.SetTitles(titles);
+        }
+    }
+
+    /// <summary>A line about a request, for the Logs tab.</summary>
+    private void Log(string kind, Entry e, string? detail) =>
+        _log.Add(new LogLine { Kind = kind, What = e.Title, User = e.User, RequestId = e.RequestId, Detail = detail });
+
     /// <summary>First run: remember what is already available so nobody is emailed about old requests.</summary>
     private async Task BaselineAsync(PluginConfiguration c, List<SeerrRequest> requests, CancellationToken ct)
     {
         var entries = new List<Entry>();
+        var notes = new List<LogLine>();
         foreach (var r in requests.Where(r => r.MediaStatus is MediaStatus.Available or MediaStatus.Partial))
         {
             var e = new Entry { RequestId = r.Id, Status = "baseline", User = r.UserName };
@@ -123,6 +167,7 @@ public class Notifier : BackgroundService
                 {
                     // Not finished: keep watching for the rest.
                     e.Status = "waiting";
+                    notes.Add(new LogLine { Kind = "noted", What = info.Title, User = e.User, RequestId = e.RequestId, Detail = LogStore.NotedDetail });
                 }
             }
 
@@ -130,6 +175,8 @@ public class Notifier : BackgroundService
         }
 
         _state.PutMany(entries, true);
+        notes.Add(new LogLine { Kind = "info", What = "First check", Detail = $"{entries.Count(e => e.Status == "baseline")} requests were already available and {notes.Count} shows partly. Nothing was sent for them." });
+        _log.Add(notes.ToArray());
         _logger.LogInformation("Email Hub: {Count} requests were already available and won't be emailed about", entries.Count(e => e.Status == "baseline"));
     }
 
@@ -165,6 +212,7 @@ public class Notifier : BackgroundService
                     p.Entry.Error = null;
                     p.Entry.Utc = DateTime.UtcNow;
                     _state.Put(p.Entry);
+                    Log("queued", p.Entry, Details(p.Item));
                 }
 
                 continue;
@@ -207,6 +255,7 @@ public class Notifier : BackgroundService
             entry.Status = "skipped";
             entry.Utc = DateTime.UtcNow;
             _state.Put(entry);
+            Log("skipped", entry, "Emails are turned off for this person.");
             return null;
         }
 
@@ -219,6 +268,7 @@ public class Notifier : BackgroundService
                 entry.Utc = DateTime.UtcNow;
                 entry.Error = "No email address on file for this person.";
                 _state.Put(entry);
+                Log("no-email", entry, entry.Error);
             }
 
             return null;
@@ -315,6 +365,15 @@ public class Notifier : BackgroundService
             }
         }
 
+        _log.Add(items.Select(p => new LogLine
+        {
+            Kind = error is null ? "sent" : "failed",
+            What = p.Item.Info.Title,
+            User = user,
+            RequestId = p.Entry.RequestId,
+            Detail = error is not null ? error.TrimEnd('.') + (p.Entry.Status == "retry" ? ". Will try again." : ". Gave up.")
+                : Details(p.Item) + (items.Count > 1 ? $" · In one email with {items.Count - 1} more" : string.Empty)
+        }).ToArray());
         _state.PutMany(items.Select(p => p.Entry), false);
         return error is null;
     }
