@@ -49,6 +49,7 @@ To install a test build by hand:
 - `Notifier` (a hosted service) lists Seerr's requests every few minutes. The first check only records what is already available (`state.json` baseline) so nobody is emailed about old requests. After that each request is emailed once: movies when `media.status` is 5; shows when every requested season is available (or each batch, if `NotifyPartialShows`).
 - Addresses come from `EmailLookup`, which only reads other plugins' files: `PasswordReset/users.json`, `AccountRequests/requests.json` (Approved), then the Seerr requester's email. Keep those file formats in step with the two plugins.
 - `Mailer` and `EmailLook` are copies of Password Reset's, so the emails share the look of Account Requests' emails.
+- `configPage.html` uses the same layout, styles and info popups as Password Reset's and Account Requests' settings pages (tabs, cards, `eh-more` text turned into ⓘ popups, live preview, Save bar). Keep them alike.
 - `POST /EmailHub/Send` is anonymous but needs `X-EmailHub-Key` = `SendKey` in this plugin's config XML; Account Requests and Password Reset are meant to read it from there (step 2 of the plan) instead of having their own SMTP.
 - State and settings hold addresses and keys, so they are written with `PrivateFile` (owner-only).
 

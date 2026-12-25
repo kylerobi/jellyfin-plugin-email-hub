@@ -9,160 +9,299 @@
     <div data-role="content">
         <div class="content-primary">
             <style>
-                #EmailHubPage .ra-tabs { display: flex; gap: .2em; margin: 0 0 1.4em; border-bottom: 1px solid rgba(128,128,128,.3); overflow-x: auto; scrollbar-width: none; }
-                #EmailHubPage .ra-tabs button { flex: none; margin: 0 0 -1px; padding: .75em .95em; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; color: inherit; font: inherit; opacity: .75; cursor: pointer; }
-                #EmailHubPage .ra-tabs button:hover, #EmailHubPage .ra-tabs button:focus-visible { opacity: 1; background: rgba(128,128,128,.12); }
-                #EmailHubPage .ra-tabs button.ra-on { opacity: 1; border-bottom-color: #00a4dc; font-weight: 600; }
-                #EmailHubPage .ra-card { margin: 0 0 1.2em; padding: 1.2em 1.4em 1.3em; background: rgba(128,128,128,.09); border: 1px solid rgba(128,128,128,.18); border-radius: 8px; }
-                #EmailHubPage .ra-card h2 { margin: 0 0 .75em; font-size: 1.15em; font-weight: 600; }
-                #EmailHubPage .ra-lead { margin: 0 0 1.1em; color: color-mix(in srgb, currentColor 75%, transparent); font-size: .93em; line-height: 1.5; }
-                #EmailHubPage .ra-card .fieldDescription { padding: 0; margin: .3em 0 0; font-size: .88em; line-height: 1.45; color: color-mix(in srgb, currentColor 75%, transparent); }
-                #EmailHubPage .ra-card .fieldDescription.ra-err { color: #ff6b6b; }
-                #EmailHubPage .ra-card .fieldDescription.ra-ok { color: #52b54b; }
-                #EmailHubPage .ra-card .inputContainer { margin: 0 0 1.1em; }
-                #EmailHubPage .ra-opt { margin: 0 0 1em; }
-                #EmailHubPage .ra-opt .fieldDescription { margin: .1em 0 0 2.75em; }
-                #EmailHubPage .ra-card > :last-child { margin-bottom: 0; }
-                #EmailHubPage .ra-actions { display: flex; flex-wrap: wrap; gap: .6em; align-items: center; margin-top: .9em; }
-                #EmailHubPage .ra-card button.raised { margin: 0; }
-                #EmailHubPage .ra-table { width: 100%; border-collapse: collapse; font-size: .93em; }
-                #EmailHubPage .ra-table th, #EmailHubPage .ra-table td { text-align: left; padding: .5em .6em; border-bottom: 1px solid rgba(128,128,128,.2); vertical-align: top; }
-                #EmailHubPage .ra-mail { border: 1px solid rgba(128,128,128,.3); border-radius: 8px; overflow: hidden; background: #fff; margin-top: 1em; }
-                #EmailHubPage .ra-mail-subject { padding: .7em 1em; background: #2b2b2b; color: #fff; font-weight: 600; }
-                #EmailHubPage .ra-mail iframe { display: block; width: 100%; height: 480px; border: 0; pointer-events: none; }
-                #EmailHubPage .ra-setup { margin: 0 0 1.2em; padding: .9em 1.2em; border: 1px solid #b58900; border-radius: 8px; background: rgba(181,137,0,.12); }
+                #EmailHubPage .eh-tabs { display: flex; gap: .2em; margin: 0 0 1.4em; border-bottom: 1px solid rgba(128,128,128,.3); overflow-x: auto; scrollbar-width: none; }
+                #EmailHubPage .eh-tabs button { flex: none; margin: 0 0 -1px; padding: .75em .95em; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; color: inherit; font: inherit; opacity: .7; cursor: pointer; }
+                #EmailHubPage .eh-tabs button:hover, #EmailHubPage .eh-tabs button:focus-visible { opacity: 1; background: rgba(128,128,128,.12); }
+                #EmailHubPage .eh-tabs button.eh-on { opacity: 1; border-bottom-color: #00a4dc; font-weight: 600; }
+                #EmailHubPage .eh-card { margin: 0 0 1.2em; padding: 1.2em 1.4em 1.3em; background: rgba(128,128,128,.09); border: 1px solid rgba(128,128,128,.18); border-radius: 8px; }
+                #EmailHubPage .eh-card h2 { margin: 0 0 .75em; font-size: 1.15em; font-weight: 600; }
+                #EmailHubPage .eh-card h2:has(+ .eh-lead) { margin-bottom: .25em; }
+                #EmailHubPage .eh-card p.eh-lead, #EmailHubPage .eh-lead { margin: 0 0 1.1em; color: color-mix(in srgb, currentColor 75%, transparent); font-size: .93em; line-height: 1.5; }
+                #EmailHubPage .eh-card .fieldDescription { padding: 0; margin: .3em 0 0; font-size: .88em; line-height: 1.45; color: color-mix(in srgb, currentColor 75%, transparent); }
+                #EmailHubPage .eh-card .fieldDescription.eh-err { color: #ff6b6b; }
+                #EmailHubPage .eh-card .fieldDescription.eh-ok { color: #52b54b; }
+                #EmailHubPage .eh-card .inputContainer { margin: 0 0 1.1em; }
+                #EmailHubPage .eh-card .checkboxContainer { margin: 0; }
+                #EmailHubPage .eh-opt { margin: 0 0 1em; }
+                #EmailHubPage .eh-opt .fieldDescription { margin: .1em 0 0 2.75em; }
+                #EmailHubPage .eh-card > :last-child { margin-bottom: 0; }
+                #EmailHubPage .eh-card select.eh-select { width: 100%; max-width: 30em; box-sizing: border-box; padding: .55em .6em; background: #292929; color: #fff; border: 1px solid rgba(255,255,255,.2); border-radius: .2em; font: inherit; }
+                #EmailHubPage .eh-inline { display: flex; flex-wrap: wrap; gap: .6em; align-items: flex-end; }
+                #EmailHubPage .eh-inline > button { height: 2.7em; padding-top: 0; padding-bottom: 0; }
+                #EmailHubPage .eh-inline > .inputContainer { flex: 1 1 14em; max-width: 26em; margin: 0; }
+                #EmailHubPage .eh-card button.raised, #EmailHubPage .eh-card a.raised, #EmailHubPage .eh-users button.raised { margin: 0; }
+                #EmailHubPage .eh-actions { display: flex; flex-wrap: wrap; gap: .6em; margin-top: .9em; }
+                #EmailHubPage .eh-source { display: flex; gap: .9em; padding: 1em 0; border-top: 1px solid rgba(128,128,128,.2); }
+                #EmailHubPage .eh-source > div { flex: 1; min-width: 0; }
+                #EmailHubPage .eh-source .checkboxContainer { margin-top: .7em; }
+                #EmailHubPage .eh-source:last-child { padding-bottom: 0; }
+                #EmailHubPage .eh-num { flex: none; width: 1.75em; height: 1.75em; border-radius: 50%; background: rgba(128,128,128,.25); display: flex; align-items: center; justify-content: center; font-size: .85em; font-weight: 600; }
+                #EmailHubPage .eh-divide { margin-top: 1.3em; padding-top: 1.2em; border-top: 1px solid rgba(128,128,128,.2); }
+                #EmailHubPage .eh-colour { position: relative; }
+                #EmailHubPage .eh-colour input[type=color] { position: absolute; right: .45em; bottom: .5em; width: 1.9em; height: 1.6em; padding: 0; border: 0; background: none; cursor: pointer; }
+                #EmailHubPage details.eh-fold > summary { cursor: pointer; padding: .2em 0; font-weight: 600; }
+                #EmailHubPage details.eh-fold[open] > summary { margin-bottom: .9em; }
+                #EmailHubPage .eh-mail { border: 1px solid rgba(128,128,128,.3); border-radius: 8px; overflow: hidden; background: #fff; }
+                #EmailHubPage .eh-mail-subject { padding: .7em 1em; background: #2b2b2b; color: #fff; font-weight: 600; }
+                /* Nothing in the preview can be clicked: its links are samples. */
+                #EmailHubPage .eh-mail iframe { display: block; width: 100%; height: 400px; border: 0; pointer-events: none; }
+                #EmailHubPage .eh-setup { margin: 0 0 1.2em; padding: .9em 1.2em; border: 1px solid #b58900; border-radius: 8px; background: rgba(181,137,0,.12); }
+                #EmailHubPage .eh-setup ul { margin: .4em 0 0; padding-left: 1.2em; line-height: 1.7; }
+                #EmailHubPage .eh-setup button, #EmailHubPage .eh-link { padding: 0; background: none; border: 0; color: #00a4dc; font: inherit; text-decoration: underline; cursor: pointer; }
+                /* Jellyfin hides overflow here, which would stop the save bar from sticking. */
                 #EmailHubPage > [data-role=content] { overflow: visible; }
                 #EmailHubPage #SaveRow { position: sticky; bottom: 0; z-index: 900; display: flex; align-items: center; gap: 1em; padding: .8em 0; background: #101010; border-top: 1px solid rgba(128,128,128,.25); }
                 #EmailHubPage #SaveRow button { margin: 0; min-width: 9em; justify-content: center; }
-                #EmailHubPage #SaveRow .ra-dirty { color: #e0b040; font-size: .92em; }
+                #EmailHubPage #SaveRow .eh-dirty { color: #e0b040; font-size: .92em; }
                 #EmailHubPage [hidden] { display: none !important; }
+                @media (max-width: 700px) {
+                    #EmailHubPage .eh-card { padding: 1em; }
+                }
+                #EmailHubPage .eh-tab { display: none; }
+                #EmailHubPage .eh-tab.eh-on { display: block; }
+                #EmailHubPage .eh-msg { margin: .8em 0; }
+                #EmailHubPage .eh-msg:empty { display: none; }
+                #EmailHubPage .eh-err { color: #ff6b6b; }
+                #EmailHubPage .eh-ok { color: #52b54b; }
+                #EmailHubPage .eh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1.1em 1em; align-items: end; }
+                #EmailHubPage .eh-grid + .eh-opt, #EmailHubPage .eh-grid + .eh-grid { margin-top: 1.1em; }
+                #EmailHubPage .eh-grid.eh-tight { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
+                #EmailHubPage .eh-card .eh-grid > * { margin: 0; }
+                #EmailHubPage .inputLabel { display: block; margin-bottom: .3em; }
+                #EmailHubPage .eh-code { width: 100%; box-sizing: border-box; font-family: monospace; background: #292929; color: inherit; border: 1px solid rgba(255,255,255,.2); border-radius: .2em; padding: .5em; }
+                #EmailHubPage table.eh-users { width: 100%; border-collapse: collapse; }
+                #EmailHubPage table.eh-users th, #EmailHubPage table.eh-users td { text-align: left; padding: .55em .5em; border-bottom: 1px solid rgba(255,255,255,.1); vertical-align: middle; }
+                #EmailHubPage table.eh-users th { font-weight: 500; opacity: .75; font-size: .9em; }
+                #EmailHubPage table.eh-users input { width: 100%; min-width: 11em; box-sizing: border-box; padding: .45em .5em; background: rgba(0,0,0,.3); color: inherit; border: 1px solid rgba(255,255,255,.2); border-radius: 4px; font: inherit; }
+                #EmailHubPage table.eh-users input[type=checkbox] { width: 1.15em; height: 1.15em; min-width: 0; margin: 0; vertical-align: middle; }
+                #EmailHubPage table.eh-users button { white-space: nowrap; padding: .35em .8em; font-size: .9em; }
+                #EmailHubPage .eh-pill { display: inline-block; padding: .05em .6em; border-radius: 1em; font-size: .8em; margin: .1em .3em .1em 0; }
+                #EmailHubPage .eh-pill.wait { background: #b58900; color: #000; }
+                #EmailHubPage .eh-pill.ok { background: #52b54b; color: #000; }
+                #EmailHubPage .eh-pill.bad { background: #c33; color: #fff; }
+                #EmailHubPage .eh-pill.none { background: #555; color: #fff; }
+                #EmailHubPage .ehInfo { position: relative; display: inline-flex; align-items: center; vertical-align: middle; margin-left: .35em; cursor: help; opacity: .7; font-size: 1rem; line-height: 1; font-weight: normal; }
+                #EmailHubPage .ehInfo:hover, #EmailHubPage .ehInfo:focus-within, #EmailHubPage .ehInfo.open { opacity: 1; }
+                /* Jellyfin gives every checkbox row its own layer, so the next row would draw over an open popup. */
+                #EmailHubPage .checkboxContainer:has(.ehInfo:hover, .ehInfo:focus-within, .ehInfo.open) { z-index: 1001; }
+                #EmailHubPage .ehInfo > .material-icons { font-size: 1.15em; }
+                #EmailHubPage .ehInfoPopup { display: none; position: absolute; left: -.5em; top: calc(100% + 6px); z-index: 1000; width: max-content; max-width: min(30em, 85vw); padding: .7em .9em; background: #202020; color: #eee; border: 1px solid rgba(255,255,255,.2); border-radius: .4em; box-shadow: 0 4px 14px rgba(0,0,0,.5); font-size: .85rem; line-height: 1.45; text-align: left; white-space: normal; cursor: auto; }
+                #EmailHubPage .ehInfo:hover > .ehInfoPopup, #EmailHubPage .ehInfo:focus-within > .ehInfoPopup, #EmailHubPage .ehInfo.open > .ehInfoPopup { display: block; }
+                #EmailHubPage .eh-more { display: none; }
+                #EmailHubPage .ehInfoPopup a { color: #00a4dc; }
+                #EmailHubPage table.eh-users td:first-child:has(input) { width: 3.5em; }
+                #EmailHubPage .eh-scroll { overflow-x: auto; }
             </style>
 
-            <h1>Email Hub</h1>
-            <p class="ra-lead">One place for this server's email. Use the tabs below to set up the mail server and look, and to email people when their Seerr requests are ready.</p>
-
-            <div id="SetupNote" class="ra-setup" hidden></div>
-
-            <div class="ra-tabs" role="tablist">
-                <button type="button" data-tab="Activity" class="ra-on">Activity</button>
-                <button type="button" data-tab="General">General</button>
-                <button type="button" data-tab="Seerr">Seerr</button>
-                <button type="button" data-tab="Email">Email</button>
-                <button type="button" data-tab="People">People</button>
+            <div class="eh-setup" id="Setup" hidden>
+                <strong>Finish setting up</strong>
+                <ul id="SetupList"></ul>
             </div>
 
-            <form id="Form">
-                <div data-pane="Activity">
-                    <div class="ra-card">
-                        <h2>Status</h2>
-                        <div id="StatusLine" class="ra-lead">Loading...</div>
-                        <div class="ra-actions">
-                            <button is="emby-button" type="button" id="CheckNow" class="raised button-submit"><span>Check now</span></button>
-                            <button is="emby-button" type="button" id="ResetState" class="raised"><span>Start over</span></button>
-                            <span id="CheckMsg" class="fieldDescription"></span>
-                        </div>
-                        <div class="fieldDescription">"Start over" forgets what was handled. The next check notes what is available at that moment and only emails about requests that become available after it.</div>
-                    </div>
-                    <div class="ra-card">
-                        <h2>Recent emails</h2>
-                        <div id="Recent" class="ra-lead">Nothing yet.</div>
-                    </div>
-                </div>
+            <div class="eh-tabs" id="Tabs">
+                <button type="button" class="eh-on" data-tab="activity"><span>Activity</span></button>
+                <button type="button" data-tab="requests"><span>Request emails</span></button>
+                <button type="button" data-tab="people"><span>People</span></button>
+                <button type="button" data-tab="seerr"><span>Seerr</span></button>
+                <button type="button" data-tab="email"><span>Email</span></button>
+                <button type="button" data-tab="plugins"><span>Other plugins</span></button>
+            </div>
 
-                <div data-pane="General" hidden>
-                    <div class="ra-card">
-                        <h2>When to email</h2>
-                        <div class="ra-opt"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="Enabled"><span>Send emails</span></label></div>
-                        <div class="ra-opt"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="NotifyMovies"><span>Movies</span></label></div>
-                        <div class="ra-opt"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="NotifyShows"><span>Shows</span></label></div>
-                        <div class="ra-opt"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="NotifyPartialShows"><span>Email each time more requested seasons arrive</span></label>
-                            <div class="fieldDescription">Off: one email when everything requested for a show is there.</div></div>
-                        <div class="inputContainer"><input is="emby-input" type="number" id="CheckMinutes" min="1" max="1440" label="Minutes between checks of Seerr"></div>
-                        <div class="inputContainer"><input is="emby-input" type="number" id="MaxPerCheck" min="1" max="500" label="Most emails in one check">
-                            <div class="fieldDescription">A safety limit so a large batch never floods inboxes. The rest go out in the next checks.</div></div>
+            <form id="EmailHubForm">
+            <!-- ============ Activity ============ -->
+            <div class="eh-tab eh-on" data-tab="activity">
+                <section class="eh-card">
+                    <h2>Status</h2>
+                    <p class="eh-lead" id="StatusLine">Loading…</p>
+                    <div class="eh-actions">
+                        <button is="emby-button" type="button" id="CheckBtn" class="raised emby-button"><span>Check now</span></button>
+                        <button is="emby-button" type="button" id="ResetBtn" class="raised emby-button"><span>Start over</span></button>
                     </div>
-                    <div class="ra-card">
-                        <h2>Other plugins and scripts</h2>
-                        <p class="ra-lead">They can send mail through this plugin with <code>POST /EmailHub/Send</code> (JSON: To or UserId, Subject, Html) and the header <code>X-EmailHub-Key</code>. Plugins by the same author read the key from this plugin's settings themselves, so nothing is typed in. Making a new key stops the old one working.</p>
-                        <div class="ra-actions"><button is="emby-button" type="button" id="NewKey" class="raised"><span>Make a new key</span></button><span id="KeyMsg" class="fieldDescription"></span></div>
-                    </div>
-                    <div class="ra-card">
-                        <h2>Watch link</h2>
-                        <div class="inputContainer"><input is="emby-input" type="url" id="PublicUrl" label="Address people open Jellyfin on">
-                            <div class="fieldDescription">For example https://jellyfin.example.com. The email's button opens the title there. Blank links to Seerr's page for it instead.</div></div>
-                    </div>
-                </div>
+                    <div class="fieldDescription">Start over forgets which requests were handled. The next check only notes what's available then, without emailing anyone.</div>
+                    <div class="eh-msg" id="CheckMsg"></div>
+                </section>
+                <section class="eh-card">
+                    <h2>Recent request emails</h2>
+                    <p class="eh-lead" id="NoRecent">Nothing yet.</p>
+                    <div class="eh-scroll"><table class="eh-users" id="RecentTable" hidden>
+                        <thead><tr><th>When</th><th>Title</th><th>Person</th><th>Result</th></tr></thead>
+                        <tbody id="RecentRows"></tbody>
+                    </table></div>
+                </section>
+            </div>
 
-                <div data-pane="Seerr" hidden>
-                    <div class="ra-card">
-                        <h2>Seerr</h2>
-                        <p class="ra-lead">Requests are read from Seerr (or Jellyseerr) with its API key (Seerr, Settings, General). Nothing is written to Seerr.</p>
-                        <div class="inputContainer"><input is="emby-input" type="url" id="SeerrUrl" label="Seerr address"></div>
-                        <div class="inputContainer"><input is="emby-input" type="password" id="SeerrApiKey" label="Seerr API key" autocomplete="off"></div>
-                        <div class="ra-actions"><button is="emby-button" type="button" id="SeerrTest" class="raised"><span>Test connection</span></button><span id="SeerrMsg" class="fieldDescription"></span></div>
+            <!-- ============ Request emails ============ -->
+            <div class="eh-tab" data-tab="requests">
+                <section class="eh-card">
+                    <h2>Tell people their request is ready</h2>
+                    <p class="eh-lead">People get one email when something they requested in Seerr becomes available.</p>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="Enabled" /><span>Send request emails</span></label>
+                        <div class="eh-more">Seerr can send its own "Request Available" email too. Turn that one off in Seerr (Settings → Notifications → Email) so people don't get two. Turning this off doesn't stop other plugins sending through Email Hub.</div>
                     </div>
-                    <div class="ra-card">
-                        <h2>Seerr's own emails</h2>
-                        <p class="ra-lead">Seerr can send its own "Request Available" email too. If you use this plugin, turn that one off in Seerr (Settings, Notifications, Email) so people don't get two. This plugin sends when the title is really on this server, and uses the site's look and a Watch now button that opens Jellyfin.</p>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyMovies" /><span>For movies</span></label>
                     </div>
-                </div>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyShows" /><span>For shows</span></label>
+                    </div>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyPartialShows" /><span>Also email as each requested season arrives</span></label>
+                        <div class="fieldDescription">Off: one email once every requested season is ready.</div>
+                    </div>
+                </section>
+                <section class="eh-card">
+                    <h2>Watch now button</h2>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="PublicUrl" placeholder="https://jellyfin.example.com" label="Public Jellyfin address" /><div class="fieldDescription">The address people open Jellyfin on. The button opens the title there.</div><div class="eh-more">For example https://jellyfin.example.com, with your base URL on the end if you use one (https://example.com/jellyfin). If you leave it blank, the button opens the title in Seerr instead.</div></div>
+                </section>
+                <section class="eh-card">
+                    <h2>Limits</h2>
+                    <div class="eh-grid">
+                    <div class="inputContainer"><input is="emby-input" type="number" data-key="CheckMinutes" min="1" max="1440" label="Check Seerr every (minutes)" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="number" data-key="MaxPerCheck" min="1" max="500" label="Most emails per check" /><div class="eh-more">Keeps a large batch from going out all at once. The rest are sent by the next checks.</div></div>
+                    </div>
+                </section>
+            </div>
 
-                <div data-pane="Email" hidden>
-                    <div class="ra-card">
-                        <h2>Mail server</h2>
-                        <div class="inputContainer"><input is="emby-input" type="text" id="SmtpHost" label="SMTP server"></div>
-                        <div class="inputContainer"><input is="emby-input" type="number" id="SmtpPort" label="Port"></div>
-                        <div class="ra-opt"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="SmtpUseTls"><span>Use TLS (STARTTLS, usually port 587)</span></label></div>
-                        <div class="inputContainer"><input is="emby-input" type="text" id="SmtpUsername" label="Username" autocomplete="off"></div>
-                        <div class="inputContainer"><input is="emby-input" type="password" id="SmtpPassword" label="Password" autocomplete="off"></div>
-                        <div class="inputContainer"><input is="emby-input" type="email" id="SmtpFromAddress" label="From address"></div>
-                        <div class="inputContainer"><input is="emby-input" type="text" id="SmtpFromName" label="From name"></div>
-                        <div class="ra-actions">
-                            <div class="inputContainer" style="margin:0"><input is="emby-input" type="email" id="TestTo" label="Send a test email to"></div>
-                            <button is="emby-button" type="button" id="TestSend" class="raised"><span>Send test</span></button><span id="TestMsg" class="fieldDescription"></span>
-                        </div>
-                        <div class="fieldDescription">Save first: the test uses the saved settings. Port 465 isn't supported.</div>
-                    </div>
-                    <div class="ra-card">
-                        <h2>Message</h2>
-                        <p class="ra-lead">Placeholders: {username} {title} {year} {type} {details} {watchUrl} {posterCell} {serverName} {accentColor}</p>
-                        <div class="inputContainer"><input is="emby-input" type="text" id="Subject" label="Subject"></div>
-                        <div class="inputContainer"><textarea is="emby-textarea" id="Body" rows="12" label="Message (HTML)" style="width:100%;font-family:monospace"></textarea></div>
-                        <div class="ra-actions">
-                            <button is="emby-button" type="button" id="PreviewBtn" class="raised"><span>Preview</span></button>
-                            <button is="emby-button" type="button" id="DefaultBtn" class="raised"><span>Use the default message</span></button>
-                        </div>
-                        <div id="PreviewBox" class="ra-mail" hidden><div class="ra-mail-subject" id="PreviewSubject"></div><iframe id="PreviewFrame" sandbox title="Preview"></iframe></div>
-                    </div>
-                    <div class="ra-card">
-                        <h2>Look</h2>
-                        <div class="ra-opt"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="EmailStyled"><span>Put emails in a layout with a header and logo</span></label></div>
-                        <div class="ra-opt"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="EmailUseAccountRequestsLook"><span>Use the colours and logo from the Account Requests plugin when it's installed</span></label></div>
-                        <div class="inputContainer"><input is="emby-input" type="text" id="EmailAccentColor" label="Button colour (for example #00a4dc)"></div>
-                        <div class="inputContainer"><input is="emby-input" type="text" id="EmailHeaderColor" label="Header colour (blank = button colour)"></div>
-                        <div class="inputContainer"><input is="emby-input" type="url" id="EmailLogoUrl" label="Logo address (PNG, JPEG or GIF)"></div>
-                    </div>
-                </div>
+            <!-- ============ People ============ -->
+            <div class="eh-tab" data-tab="people">
+                <section class="eh-card">
+                    <h2>Where email addresses come from</h2>
+                    <p class="eh-lead">Jellyfin has no email field, so the plugin uses the first address it finds in this order.</p>
+                    <div class="eh-source"><span class="eh-num">1</span><div>
+                        <strong>Password Reset</strong>
+                        <div class="fieldDescription">The address saved in that plugin, by you or by the person.</div>
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="UsePasswordResetEmail" /><span>Use addresses from Password Reset</span></label>
+                    </div></div>
+                    <div class="eh-source"><span class="eh-num">2</span><div>
+                        <strong>Account Requests</strong>
+                        <div class="fieldDescription">The address people gave when they asked for an account.</div>
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="UseAccountRequestsEmail" /><span>Use addresses from Account Requests</span></label>
+                    </div></div>
+                    <div class="eh-source"><span class="eh-num">3</span><div>
+                        <strong>Seerr</strong>
+                        <div class="fieldDescription">The address on the Seerr account that made the request.</div>
+                    </div></div>
+                </section>
+                <section class="eh-card">
+                    <h2>Who gets request emails</h2>
+                    <p class="eh-lead">Untick anyone who shouldn't get them.</p>
+                    <div class="eh-msg" id="UsersMsg"></div>
+                    <table class="eh-users" id="PeopleTable">
+                        <thead><tr><th>Send</th><th>User</th><th>Address from</th></tr></thead>
+                        <tbody id="UserRows"></tbody>
+                    </table>
+                </section>
+            </div>
 
-                <div data-pane="People" hidden>
-                    <div class="ra-card">
-                        <h2>Email addresses</h2>
-                        <p class="ra-lead">Nobody is asked for an address. For each request the plugin uses, in order: the address saved by the Password Reset plugin, the one given to Account Requests at sign-up, then the one on the person's Seerr account.</p>
-                        <div class="ra-opt"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="UsePasswordResetEmail"><span>Use addresses from Password Reset</span></label></div>
-                        <div class="ra-opt"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="UseAccountRequestsEmail"><span>Use addresses from Account Requests</span></label></div>
+            <!-- ============ Seerr ============ -->
+            <div class="eh-tab" data-tab="seerr">
+                <section class="eh-card">
+                    <h2>Seerr connection</h2>
+                    <p class="eh-lead">Works with Seerr and Jellyseerr. Requests are only read; nothing is changed in Seerr.</p>
+                    <div class="eh-grid">
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="SeerrUrl" placeholder="http://seerr:5055" label="Seerr address" /><div class="fieldDescription">As this server reaches it.</div><div class="eh-more">Use an address this Jellyfin server can reach. If both run in Docker on the same network, use the container name and port (e.g. http://seerr:5055).</div></div>
+                    <div class="inputContainer"><input is="emby-input" type="password" data-key="SeerrApiKey" autocomplete="off" label="API key" /><div class="fieldDescription">In Seerr: Settings → General.</div></div>
                     </div>
-                    <div class="ra-card">
-                        <h2>Who gets emails</h2>
-                        <p class="ra-lead">Untick anyone who shouldn't get these emails.</p>
-                        <table class="ra-table"><thead><tr><th>Send</th><th>User</th><th>Address from</th></tr></thead><tbody id="UserRows"></tbody></table>
-                    </div>
-                </div>
+                    <div class="eh-actions"><button is="emby-button" type="button" id="TestSeerrBtn" class="raised emby-button"><span>Save and test</span></button></div>
+                    <div class="eh-msg" id="SeerrMsg"></div>
+                </section>
+            </div>
 
-                <div id="SaveRow">
-                    <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
-                    <span id="DirtyNote" class="ra-dirty" hidden>Unsaved changes</span>
-                    <span id="SaveMsg" class="fieldDescription"></span>
-                </div>
+            <!-- ============ Email ============ -->
+            <div class="eh-tab" data-tab="email">
+                <section class="eh-card">
+                    <h2>Mail server</h2>
+                    <p class="eh-lead">The email account that sends the messages.</p>
+                    <div class="eh-inline">
+                    <button is="emby-button" type="button" data-import="AccountRequests" class="raised emby-button"><span>Copy from Account Requests</span></button>
+                    <button is="emby-button" type="button" data-import="PasswordReset" class="raised emby-button"><span>Copy from Password Reset</span></button>
+                    </div>
+                    <div class="fieldDescription" style="margin-bottom:1.1em">Fills these in, and the Seerr connection, from that plugin if you use it.</div>
+                    <div class="eh-msg" id="ImportMsg"></div>
+                    <div class="eh-grid">
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="SmtpHost" placeholder="smtp.example.com" label="Server" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="number" data-key="SmtpPort"  label="Port" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="SmtpUsername" autocomplete="off" label="Username" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="password" data-key="SmtpPassword" autocomplete="new-password" label="Password (or app password)" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="SmtpFromAddress"  label="From address" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="SmtpFromName"  label="From name" /></div>
+                    </div>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="SmtpUseTls" /><span>Use TLS (STARTTLS)</span></label>
+                        <div class="fieldDescription">On for port 587, which most providers use.</div>
+                        <div class="eh-more">Most providers (Gmail, iCloud, Outlook, Fastmail) take port 587 with STARTTLS. Port 465 (TLS on connect) isn't supported. Use an app password where your provider needs one; Gmail and iCloud do when two-factor sign-in is on. The From address usually has to be your own address at that provider.</div>
+                    </div>
+                </section>
+                <section class="eh-card">
+                    <h2>Look</h2>
+                    <div class="inputContainer">
+                        <label class="inputLabel" for="LookMode">Emails look like</label>
+                        <select class="eh-select" id="LookMode">
+                            <option value="match">The Account Requests emails</option>
+                            <option value="own">My own logo and colours</option>
+                            <option value="plain">Just the message, no design</option>
+                        </select>
+                        <div class="fieldDescription" data-when="LookMode=match">Follows the logo and colours set in that plugin. If it isn't installed, your own are used.</div>
+                        <div class="fieldDescription" data-when="LookMode=plain">Sends only the message, without a header, card or footer.</div>
+                        <div class="eh-more">The design is a header with your logo, a card for the message and a footer. The logo travels inside the email, so it shows even where mail apps block remote images. A message that is a complete HTML page (with its own &lt;html&gt; tag) is never given the design.</div>
+                    </div>
+                    <div data-when="LookMode=own">
+                    <div class="eh-grid">
+                    <div class="inputContainer eh-colour"><input is="emby-input" type="text" data-key="EmailAccentColor" placeholder="#00a4dc" label="Accent colour (buttons, links)" /><input type="color" data-for="EmailAccentColor" aria-label="Pick the accent colour" /></div>
+                    <div class="inputContainer eh-colour"><input is="emby-input" type="text" data-key="EmailHeaderColor" placeholder="Same as accent" label="Header colour (blank = accent)" /><input type="color" data-for="EmailHeaderColor" aria-label="Pick the header colour" /></div>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="EmailLogoUrl" placeholder="https://…/logo.png" label="Logo (blank = server name)" /></div>
+                    </div>
+                    </div>
+                </section>
+                <section class="eh-card">
+                    <h2>Request ready message</h2>
+                    <p class="eh-lead">What people get when their request is available.</p>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="Subject"  label="Subject" /></div>
+                    <details class="eh-fold">
+                        <summary>Edit the message</summary>
+                        <div class="inputContainer"><label class="inputLabel">Message (HTML)</label><textarea class="eh-code" data-key="Body" rows="12" spellcheck="false"></textarea>
+                        <div class="fieldDescription">Placeholders like {title} and {watchUrl} are filled in.</div>
+                        <div class="eh-more">{username}: their username. {title}, {year}: the movie or show. {type}: "movie" or "show". {details}: the year, seasons and 4K. {posterCell}: the poster, as a table cell. {watchUrl}: where the button goes. {serverName}: your server's name. {accentColor}: the accent colour.</div></div>
+                        <button is="emby-button" type="button" id="DefaultTemplateBtn" class="raised emby-button"><span>Use the default email</span></button>
+                    </details>
+                </section>
+                <section class="eh-card">
+                    <h2>Preview</h2>
+                    <p class="eh-lead">Updates as you edit, before you save.</p>
+                    <div class="eh-mail">
+                        <div class="eh-mail-subject" id="PreviewSubject"></div>
+                        <iframe id="PreviewFrame" title="Email preview" sandbox="allow-same-origin" tabindex="-1"></iframe>
+                    </div>
+                    <div class="eh-msg" id="PreviewMsg"></div>
+                    <div class="eh-divide">
+                    <div class="eh-inline">
+                    <div class="inputContainer"><input is="emby-input" type="email" id="TestEmailTo" label="Send a sample email to" /></div>
+                    <button is="emby-button" type="button" id="TestEmailBtn" class="raised emby-button"><span>Save and send sample</span></button>
+                    </div>
+                    <div class="eh-msg" id="EmailMsg"></div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- ============ Other plugins ============ -->
+            <div class="eh-tab" data-tab="plugins">
+                <section class="eh-card">
+                    <h2>Send through Email Hub</h2>
+                    <p class="eh-lead">Other plugins and scripts can send email with this mail server and look.</p>
+                    <div class="inputContainer"><input is="emby-input" type="text" id="SendUrl" readonly label="Send address" /><div class="fieldDescription">POST a JSON message here with the key in the X-EmailHub-Key header.</div><div class="eh-more">The message has To (an address) or UserId (a Jellyfin user, whose address is looked up), Subject and Html. The key is kept in this plugin's settings file on the server, where other plugins can read it.</div></div>
+                    <div class="eh-divide">
+                    <button is="emby-button" type="button" id="NewKeyBtn" class="raised emby-button"><span>Make a new key</span></button>
+                    <div class="fieldDescription">The old key stops working right away. Scripts that use it need the new one.</div>
+                    <div class="eh-msg" id="KeyMsg"></div>
+                    </div>
+                </section>
+            </div>
+
+            <div id="SaveRow">
+                <button is="emby-button" type="submit" class="raised button-submit emby-button"><span>Save</span></button>
+                <span class="eh-dirty" id="Dirty" hidden>You have unsaved changes</span>
+            </div>
             </form>
         </div>
     </div>
@@ -171,121 +310,327 @@
         (function () {
             var pluginId = 'e78845b2-a6c7-4435-8fee-010c030069be';
             var page = document.querySelector('#EmailHubPage');
-            var $ = function (id) { return page.querySelector('#' + id); };
-            var texts = ['SeerrUrl', 'SeerrApiKey', 'PublicUrl', 'SmtpHost', 'SmtpUsername', 'SmtpPassword', 'SmtpFromAddress', 'SmtpFromName', 'Subject', 'Body', 'EmailAccentColor', 'EmailHeaderColor', 'EmailLogoUrl'];
-            var nums = ['CheckMinutes', 'MaxPerCheck', 'SmtpPort'];
-            var checks = ['Enabled', 'NotifyMovies', 'NotifyShows', 'NotifyPartialShows', 'SmtpUseTls', 'EmailStyled', 'EmailUseAccountRequestsLook', 'UsePasswordResetEmail', 'UseAccountRequestsEmail'];
-            var excluded = {};
             var config = null;
+
+            function $(id) { return page.querySelector('#' + id); }
+            function all(sel) { return Array.prototype.slice.call(page.querySelectorAll(sel)); }
+            function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
             function api(method, path, body) {
                 var opts = { type: method, url: ApiClient.getUrl(path), dataType: 'json' };
                 if (body !== undefined) { opts.data = JSON.stringify(body); opts.contentType = 'application/json'; }
                 return ApiClient.ajax(opts);
             }
-            function say(id, text, kind) { var e = $(id); e.textContent = text || ''; e.className = 'fieldDescription' + (kind ? ' ra-' + kind : ''); }
-            function errText(x) { return (x && x.responseJSON && x.responseJSON.error) || (x && x.message) || 'Something went wrong.'; }
-            function setDirty(on) { $('DirtyNote').hidden = !on; }
 
-            function showTab(name) {
-                page.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.getAttribute('data-pane') !== name; });
-                page.querySelectorAll('.ra-tabs button').forEach(function (b) { b.classList.toggle('ra-on', b.getAttribute('data-tab') === name); });
+            function errorText(err) {
+                if (err && typeof err.json === 'function') {
+                    return err.json().then(function (j) { return (j && (j.Error || j.error || j.detail || j.title)) || 'Request failed.'; }, function () { return 'Request failed (' + err.status + ').'; });
+                }
+                return Promise.resolve((err && err.message) || 'Request failed.');
             }
-            page.querySelectorAll('.ra-tabs button').forEach(function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); }); });
-            page.querySelector('form').addEventListener('input', function () { setDirty(true); });
-            page.querySelector('form').addEventListener('change', function () { setDirty(true); });
 
-            function fill(c) {
-                config = c;
-                texts.forEach(function (k) { $(k).value = c[k] || ''; });
-                nums.forEach(function (k) { $(k).value = c[k]; });
-                checks.forEach(function (k) { $(k).checked = !!c[k]; });
-                excluded = {};
-                (c.ExcludedUsers || []).forEach(function (id) { excluded[id] = true; });
-                setDirty(false);
+            function say(id, text, kind) {
+                var el = $(id);
+                el.className = 'eh-msg fieldDescription' + (kind ? ' eh-' + kind : '');
+                el.textContent = text;
             }
-            function collect() {
-                var c = config;
-                texts.forEach(function (k) { c[k] = $(k).value; });
-                nums.forEach(function (k) { c[k] = parseInt($(k).value, 10) || 0; });
-                checks.forEach(function (k) { c[k] = $(k).checked; });
-                c.ExcludedUsers = Object.keys(excluded).filter(function (k) { return excluded[k]; });
-                return c;
-            }
-            function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+            function fail(id) { return function (err) { return errorText(err).then(function (t) { say(id, t, 'err'); }); }; }
+
+            function currentTab() { return page.querySelector('#Tabs .eh-on').getAttribute('data-tab'); }
+
+            function setDirty(on) { $('Dirty').hidden = !on; }
+
+            // Activity and Other plugins have nothing to save.
+            function showSave() { $('SaveRow').style.display = /activity|plugins/.test(currentTab()) ? 'none' : ''; }
+
+            all('#Tabs button').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var t = b.getAttribute('data-tab');
+                    b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                    all('#Tabs button').forEach(function (x) { x.classList.toggle('eh-on', x === b); });
+                    all('.eh-tab').forEach(function (x) { x.classList.toggle('eh-on', x.getAttribute('data-tab') === t); });
+                    showSave();
+                    if (t === 'activity') loadStatus();
+                    if (t === 'email') preview();
+                });
+            });
+
+            // ---------- activity ----------
+            var RESULTS = { sent: ['ok', 'Emailed'], waiting: ['wait', 'More seasons to come'], retry: ['wait', 'Will try again'], failed: ['bad', 'Failed'], skipped: ['none', 'Turned off for them'], 'no-email': ['none', 'No email address'] };
 
             function loadStatus() {
-                api('GET', 'EmailHub/Status').then(function (s) {
-                    var note = [];
-                    if (!s.seerr) { note.push('Enter the Seerr address and API key (Seerr tab).'); }
-                    if (!s.email) { note.push('Set up the mail server (Email tab).'); }
-                    var n = $('SetupNote');
-                    n.hidden = note.length === 0;
-                    n.textContent = note.join(' ');
-                    var line = [];
-                    line.push(s.lastCheck ? 'Last check: ' + new Date(s.lastCheck).toLocaleString() + '.' : 'No check yet.');
-                    if (s.lastError) { line.push('Problem: ' + s.lastError); }
-                    line.push(s.baseline ? 'Watching since ' + new Date(s.baseline).toLocaleString() + '.' : 'The first check notes what is already available, without emailing about it.');
-                    line.push(s.sent + ' emailed.');
-                    if (s.noEmail) { line.push(s.noEmail + ' waiting because the person has no email address on file.'); }
+                return api('GET', 'EmailHub/Status').then(function (s) {
+                    var line = [s.lastCheck ? 'Last checked ' + new Date(s.lastCheck).toLocaleString() + '.' : 'Not checked since Jellyfin started.'];
+                    line.push(s.baseline ? s.sent + (s.sent === 1 ? ' request' : ' requests') + ' emailed about so far.' : "The first check only notes what's already available, without emailing anyone.");
+                    if (s.noEmail) line.push(s.noEmail + ' waiting for an email address.');
+                    if (s.lastError) line.push('Last problem: ' + s.lastError);
                     $('StatusLine').textContent = line.join(' ');
-                    var rows = (s.recent || []).map(function (e) {
-                        var what = { sent: 'Emailed', waiting: 'Partly emailed', retry: 'Will retry', failed: 'Gave up', skipped: 'Skipped (turned off for them)', 'no-email': 'No email address' }[e.status] || e.status;
-                        return '<tr><td>' + esc(new Date(e.utc).toLocaleString()) + '</td><td>' + esc(e.title || '') + '</td><td>' + esc(e.user || '') + '</td><td>' + esc(what) + (e.source ? ' (' + esc(e.source) + ')' : '') + (e.error ? '<div class="fieldDescription ra-err">' + esc(e.error) + '</div>' : '') + '</td></tr>';
-                    });
-                    $('Recent').innerHTML = rows.length ? '<table class="ra-table"><thead><tr><th>When</th><th>Title</th><th>Person</th><th>Result</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' : 'Nothing yet.';
-                });
-            }
-            function loadUsers() {
-                api('GET', 'EmailHub/Users').then(function (users) {
-                    $('UserRows').innerHTML = users.map(function (u) {
-                        return '<tr><td><input type="checkbox" data-uid="' + esc(u.id) + '"' + (u.excluded ? '' : ' checked') + '></td><td>' + esc(u.name) + '</td><td>' + esc(u.source || 'Seerr account (checked when sending)') + '</td></tr>';
+                    var recent = s.recent || [];
+                    $('NoRecent').hidden = recent.length > 0;
+                    $('RecentTable').hidden = !recent.length;
+                    $('RecentRows').innerHTML = recent.map(function (e) {
+                        var r = RESULTS[e.status] || ['none', e.status];
+                        return '<tr><td>' + esc(new Date(e.utc).toLocaleString()) + '</td><td>' + esc(e.title || 'Request ' + e.id) + '</td><td>' + esc(e.user) + '</td><td><span class="eh-pill ' + r[0] + '">' + esc(r[1]) + '</span>' +
+                            (e.error && e.status !== 'no-email' ? '<div class="fieldDescription eh-err">' + esc(e.error) + '</div>' : '') + '</td></tr>';
                     }).join('');
-                    $('UserRows').querySelectorAll('input[data-uid]').forEach(function (cb) {
-                        cb.addEventListener('change', function () { excluded[cb.getAttribute('data-uid')] = !cb.checked; setDirty(true); });
-                    });
-                });
+                }, fail('CheckMsg'));
             }
-            function save() {
-                return ApiClient.updatePluginConfiguration(pluginId, collect()).then(function () { setDirty(false); say('SaveMsg', 'Saved.', 'ok'); loadStatus(); loadUsers(); });
+            $('CheckBtn').addEventListener('click', function () {
+                say('CheckMsg', 'Checking…');
+                api('POST', 'EmailHub/Check').then(function (r) { say('CheckMsg', r.message, 'ok'); }, fail('CheckMsg')).then(loadStatus);
+            });
+            $('ResetBtn').addEventListener('click', function () {
+                api('POST', 'EmailHub/Reset').then(function (r) { say('CheckMsg', r.message, 'ok'); }, fail('CheckMsg')).then(loadStatus);
+            });
+
+            // ---------- people ----------
+            function loadUsers() {
+                return api('GET', 'EmailHub/Users').then(function (users) {
+                    say('UsersMsg', '');
+                    $('UserRows').innerHTML = users.map(function (u) {
+                        return '<tr><td><input type="checkbox" class="eh-person" data-id="' + esc(u.id) + '" aria-label="Email ' + esc(u.name) + '"' + (u.excluded ? '' : ' checked') + '></td><td>' + esc(u.name) + '</td><td>' + esc(u.source || 'Seerr, if their account has one') + '</td></tr>';
+                    }).join('');
+                }, fail('UsersMsg'));
             }
 
-            page.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); save().catch(function () { say('SaveMsg', 'Saving failed.', 'err'); }); return false; });
-            $('CheckNow').addEventListener('click', function () {
-                say('CheckMsg', 'Saving and checking...');
-                save().then(function () { return api('POST', 'EmailHub/Check'); })
-                    .then(function (r) { say('CheckMsg', r.message, 'ok'); loadStatus(); }, function (x) { say('CheckMsg', errText(x), 'err'); loadStatus(); });
+            // ---------- info popups (same as the other KyleRobi plugins) ----------
+            document.addEventListener('click', function (e) {
+                if (!document.body.contains(page)) return;
+                var info = e.target.closest('.ehInfo');
+                all('.ehInfo.open').forEach(function (o) { if (o !== info) { o.classList.remove('open'); o.setAttribute('aria-expanded', 'false'); } });
+                if (!info || e.target.closest('a') || e.target.closest('.ehInfoPopup')) return;
+                e.preventDefault();
+                var open = !info.classList.contains('open');
+                info.classList.toggle('open', open);
+                info.setAttribute('aria-expanded', String(open));
+            }, true);
+            page.addEventListener('keydown', function (e) {
+                var info = e.target.closest && e.target.closest('.ehInfo');
+                if (e.key === 'Escape') { all('.ehInfo.open').forEach(function (o) { o.classList.remove('open'); o.setAttribute('aria-expanded', 'false'); }); if (info) info.blur(); }
+                else if (info && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); var open = !info.classList.contains('open'); info.classList.toggle('open', open); info.setAttribute('aria-expanded', String(open)); }
             });
-            $('NewKey').addEventListener('click', function () {
-                api('POST', 'EmailHub/Key/New').then(function (r) { if (config) { config.SendKey = r.key; } say('KeyMsg', r.message, 'ok'); }, function (x) { say('KeyMsg', errText(x), 'err'); });
+
+            // Keep a popup inside the window: move it left by however much it sticks out.
+            function placeInfo(e) {
+                var info = e.target.closest && e.target.closest('.ehInfo');
+                if (!info) return;
+                var popup = info.querySelector('.ehInfoPopup');
+                popup.style.marginLeft = '';
+                var over = popup.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
+                if (over > 0) popup.style.marginLeft = -over + 'px';
+            }
+            ['mouseover', 'focusin', 'click'].forEach(function (n) { page.addEventListener(n, placeInfo); });
+
+            var infoCount = 0;
+            function infoTarget(more) {
+                var el = more.previousElementSibling;
+                while (el && el.matches('.fieldDescription')) el = el.previousElementSibling;
+                if (el) {
+                    if (el.matches('h2, h3')) return el;
+                    if (el.matches('label.checkboxContainer')) return el.querySelector('span:not(.ehInfo):not(.ehInfoPopup)') || el;
+                    if (el.matches('p.fieldDescription')) return el;
+                    var l = el.querySelector('label.inputLabel, label.selectLabel, .selectLabel');
+                    if (l) return l;
+                }
+                var box = more.parentElement && more.parentElement.closest('.inputContainer, .selectContainer');
+                return box ? box.querySelector('label.inputLabel, label.selectLabel, .selectLabel') : null;
+            }
+            function infoize() {
+                all('.eh-more').forEach(function (more) {
+                    var target = infoTarget(more) || (more.previousElementSibling && more.previousElementSibling.matches('p') ? more.previousElementSibling : null);
+                    if (!target) return;
+                    var info = document.createElement('span');
+                    info.className = 'ehInfo';
+                    info.setAttribute('role', 'button');
+                    info.setAttribute('tabindex', '0');
+                    info.setAttribute('aria-label', 'More about this setting');
+                    info.setAttribute('aria-expanded', 'false');
+                    var popup = document.createElement('span');
+                    popup.className = 'ehInfoPopup';
+                    popup.setAttribute('role', 'tooltip');
+                    popup.id = 'ehInfo' + (++infoCount);
+                    info.setAttribute('aria-describedby', popup.id);
+                    popup.innerHTML = more.innerHTML;
+                    info.innerHTML = '<span class="material-icons info" aria-hidden="true"></span>';
+                    info.appendChild(popup);
+                    target.appendChild(info);
+                    more.remove();
+                });
+            }
+
+            // ---------- settings ----------
+            // A drop-down that stands for two saved settings. They're written only when it's changed.
+            var modes = {
+                LookMode: {
+                    read: function (c) { return !c.EmailStyled ? 'plain' : c.EmailUseAccountRequestsLook ? 'match' : 'own'; },
+                    write: function (c, v) { c.EmailStyled = v !== 'plain'; if (v !== 'plain') c.EmailUseAccountRequestsLook = v === 'match'; }
+                }
+            };
+
+            // Show only what goes with the chosen option.
+            function showWhen() {
+                all('[data-when]').forEach(function (el) {
+                    var w = el.getAttribute('data-when').split('=');
+                    el.hidden = $(w[0]).value !== w[1];
+                });
+            }
+
+            function showColours() {
+                var hex = function (k) { var v = page.querySelector('[data-key="' + k + '"]').value.trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : /^#[0-9a-f]{3}$/i.test(v) ? v.replace(/[0-9a-f]/gi, '$&$&') : ''; };
+                var accent = hex('EmailAccentColor') || '#00a4dc';
+                page.querySelector('[data-for="EmailAccentColor"]').value = accent;
+                page.querySelector('[data-for="EmailHeaderColor"]').value = hex('EmailHeaderColor') || accent;
+            }
+            all('[data-for]').forEach(function (el) {
+                el.addEventListener('input', function () { page.querySelector('[data-key="' + el.getAttribute('data-for') + '"]').value = el.value; showColours(); });
             });
-            $('ResetState').addEventListener('click', function () {
-                api('POST', 'EmailHub/Reset').then(function (r) { say('CheckMsg', r.message, 'ok'); loadStatus(); }, function (x) { say('CheckMsg', errText(x), 'err'); });
+
+            // What still has to be filled in, from the saved settings.
+            function showSetup() {
+                var todo = [];
+                if (!config.SmtpHost || !config.SmtpFromAddress) todo.push(['email', 'Add your mail server', 'so emails can be sent']);
+                if (!config.SeerrUrl || !config.SeerrApiKey) todo.push(['seerr', 'Connect Seerr', 'so the plugin can see requests']);
+                if (!config.PublicUrl) todo.push(['requests', 'Set the public Jellyfin address', 'so Watch now opens Jellyfin']);
+                $('SetupList').innerHTML = todo.map(function (t) { return '<li><button type="button" data-go="' + t[0] + '">' + t[1] + '</button> ' + t[2] + '.</li>'; }).join('');
+                $('Setup').hidden = !todo.length;
+            }
+            $('SetupList').addEventListener('click', function (e) {
+                var go = e.target.getAttribute('data-go');
+                if (go) page.querySelector('#Tabs button[data-tab="' + go + '"]').click();
             });
-            $('SeerrTest').addEventListener('click', function () {
-                say('SeerrMsg', 'Saving and testing...');
-                save().then(function () { return api('POST', 'EmailHub/Seerr/Test'); })
-                    .then(function (r) { say('SeerrMsg', r.message, 'ok'); }, function (x) { say('SeerrMsg', errText(x), 'err'); });
-            });
-            $('TestSend').addEventListener('click', function () {
-                say('TestMsg', 'Sending...');
-                api('POST', 'EmailHub/Email/Test', { To: $('TestTo').value })
-                    .then(function (r) { say('TestMsg', r.message, 'ok'); }, function (x) { say('TestMsg', errText(x), 'err'); });
-            });
-            $('PreviewBtn').addEventListener('click', function () {
-                api('POST', 'EmailHub/Email/Preview', { Subject: $('Subject').value, Body: $('Body').value }).then(function (r) {
-                    $('PreviewBox').hidden = false;
+
+            var previewTimer = null, previewCount = 0;
+            function preview() {
+                clearTimeout(previewTimer);
+                if (!config || currentTab() !== 'email') return;
+                var c = Object.assign({}, config), mine = ++previewCount;
+                collect(c);
+                api('POST', 'EmailHub/Email/Preview', {
+                    EmailStyled: c.EmailStyled,
+                    EmailUseAccountRequestsLook: c.EmailUseAccountRequestsLook,
+                    EmailAccentColor: c.EmailAccentColor,
+                    EmailHeaderColor: c.EmailHeaderColor,
+                    EmailLogoUrl: c.EmailLogoUrl,
+                    Subject: c.Subject,
+                    Body: c.Body,
+                    PublicUrl: c.PublicUrl
+                }).then(function (r) {
+                    if (mine !== previewCount) return; // A newer edit is on its way.
+                    say('PreviewMsg', '');
                     $('PreviewSubject').textContent = r.subject;
                     $('PreviewFrame').srcdoc = r.html;
+                }, fail('PreviewMsg'));
+            }
+            function previewSoon() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 500); }
+            // The frame is as tall as the email. The sandbox keeps scripts in it from running.
+            function fitPreview() {
+                var d = $('PreviewFrame').contentDocument;
+                if (!d || !d.body) return;
+                $('PreviewFrame').style.height = '0';
+                $('PreviewFrame').style.height = d.documentElement.scrollHeight + 'px';
+            }
+            $('PreviewFrame').addEventListener('load', fitPreview);
+            window.addEventListener('resize', function () { if (document.body.contains(page) && currentTab() === 'email') fitPreview(); });
+
+            ['input', 'change'].forEach(function (n) {
+                $('EmailHubForm').addEventListener(n, function (e) {
+                    showWhen();
+                    showColours();
+                    if (e.target.matches('[data-key], [data-for], #LookMode, .eh-person')) { setDirty(true); previewSoon(); }
                 });
             });
-            $('DefaultBtn').addEventListener('click', function () {
-                api('GET', 'EmailHub/Email/Default').then(function (r) { $('Subject').value = r.subject; $('Body').value = r.body; setDirty(true); });
+
+            $('DefaultTemplateBtn').addEventListener('click', function () {
+                api('GET', 'EmailHub/Email/Default').then(function (d) {
+                    page.querySelector('[data-key="Subject"]').value = d.subject;
+                    page.querySelector('[data-key="Body"]').value = d.body;
+                    setDirty(true);
+                    preview();
+                });
             });
 
+            function fill() {
+                all('[data-key]').forEach(function (el) {
+                    var v = config[el.getAttribute('data-key')];
+                    if (el.type === 'checkbox') el.checked = !!v;
+                    else el.value = v == null ? '' : v;
+                });
+                Object.keys(modes).forEach(function (id) { $(id).value = modes[id].read(config); });
+                showWhen();
+                showColours();
+                showSetup();
+                setDirty(false);
+                preview();
+            }
+
+            // Copies what's on the page into a settings object.
+            function collect(into) {
+                Object.keys(modes).forEach(function (id) { if ($(id).value !== modes[id].read(into)) modes[id].write(into, $(id).value); });
+                all('[data-key]').forEach(function (el) {
+                    var k = el.getAttribute('data-key');
+                    if (el.type === 'checkbox') into[k] = el.checked;
+                    else if (el.type === 'number') into[k] = parseInt(el.value, 10) || 0;
+                    else into[k] = el.value.trim ? el.value.trim() : el.value;
+                });
+            }
+
+            function save() {
+                collect(config);
+                var people = all('.eh-person');
+                // Left alone if the list couldn't be loaded.
+                if (people.length) config.ExcludedUsers = people.filter(function (b) { return !b.checked; }).map(function (b) { return b.getAttribute('data-id'); });
+                return ApiClient.updatePluginConfiguration(pluginId, config).then(function (r) { setDirty(false); showSetup(); loadUsers(); return r; });
+            }
+
+            $('EmailHubForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                save().then(function (r) { Dashboard.processPluginConfigurationUpdateResult(r); }, function () { Dashboard.hideLoadingMsg(); });
+                return false;
+            });
+
+            $('TestSeerrBtn').addEventListener('click', function () {
+                say('SeerrMsg', 'Testing…');
+                save().then(function () { return api('POST', 'EmailHub/Seerr/Test'); })
+                    .then(function (r) { say('SeerrMsg', r.message, 'ok'); }, fail('SeerrMsg'));
+            });
+            $('TestEmailBtn').addEventListener('click', function () {
+                say('EmailMsg', 'Sending…');
+                save().then(function () { return api('POST', 'EmailHub/Email/Test', { To: $('TestEmailTo').value }); })
+                    .then(function (r) { say('EmailMsg', r.message, 'ok'); }, fail('EmailMsg'));
+            });
+            $('NewKeyBtn').addEventListener('click', function () {
+                api('POST', 'EmailHub/Key/New').then(function (r) { config.SendKey = r.key; say('KeyMsg', r.message, 'ok'); }, fail('KeyMsg'));
+            });
+
+            all('[data-import]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    api('GET', 'EmailHub/Import/' + b.getAttribute('data-import')).then(function (r) {
+                        var n = 0;
+                        Object.keys(r).forEach(function (k) {
+                            var el = page.querySelector('[data-key="' + k + '"]');
+                            var v = r[k];
+                            if (!el || v === '' || v == null) return;
+                            if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+                            n++;
+                        });
+                        setDirty(true);
+                        say('ImportMsg', 'Copied ' + n + ' settings. Check them, then press Save.', 'ok');
+                    }, fail('ImportMsg'));
+                });
+            });
+
+            var infoized = false;
             page.addEventListener('pageshow', function () {
-                showTab('Activity');
-                ApiClient.getPluginConfiguration(pluginId).then(function (c) { fill(c); loadStatus(); loadUsers(); });
+                Dashboard.showLoadingMsg();
+                $('SendUrl').value = ApiClient.getUrl('EmailHub/Send');
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    config = c;
+                    fill();
+                    if (!infoized) { infoize(); infoized = true; }
+                    return Promise.all([loadStatus(), loadUsers()]);
+                }).finally(function () { Dashboard.hideLoadingMsg(); showSave(); });
             });
         })();
     </script>

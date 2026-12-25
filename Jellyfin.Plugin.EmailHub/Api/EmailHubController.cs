@@ -1,6 +1,8 @@
 using System.Text.Json;
+using System.Xml.Linq;
 using Jellyfin.Plugin.EmailHub.Configuration;
 using Jellyfin.Plugin.EmailHub.Services;
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,8 +21,9 @@ public class EmailHubController : ControllerBase
     private readonly StateStore _state;
     private readonly EmailLookup _lookup;
     private readonly IUserManager _users;
+    private readonly string _configurationsPath;
 
-    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, EmailLookup lookup, IUserManager users)
+    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, EmailLookup lookup, IUserManager users, IApplicationPaths paths)
     {
         _notifier = notifier;
         _seerr = seerr;
@@ -28,6 +31,7 @@ public class EmailHubController : ControllerBase
         _state = state;
         _lookup = lookup;
         _users = users;
+        _configurationsPath = paths.PluginConfigurationsPath;
     }
 
     private static PluginConfiguration Config => Plugin.Instance!.Configuration;
@@ -42,6 +46,18 @@ public class EmailHubController : ControllerBase
         public string? Subject { get; set; }
 
         public string? Body { get; set; }
+
+        public string? PublicUrl { get; set; }
+
+        public bool EmailStyled { get; set; }
+
+        public bool EmailUseAccountRequestsLook { get; set; }
+
+        public string? EmailAccentColor { get; set; }
+
+        public string? EmailHeaderColor { get; set; }
+
+        public string? EmailLogoUrl { get; set; }
     }
 
     public class SendBody
@@ -217,6 +233,7 @@ public class EmailHubController : ControllerBase
         }
     }
 
+    /// <summary>The request email with sample details, using the settings on the page (saved or not).</summary>
     [HttpPost("Email/Preview")]
     public async Task<IActionResult> Preview([FromBody] PreviewBody body, CancellationToken ct)
     {
@@ -224,12 +241,13 @@ public class EmailHubController : ControllerBase
         {
             Subject = string.IsNullOrWhiteSpace(body.Subject) ? PluginConfiguration.DefaultSubject : body.Subject,
             Body = body.Body ?? string.Empty,
-            PublicUrl = Config.PublicUrl,
-            EmailStyled = Config.EmailStyled,
-            EmailUseAccountRequestsLook = Config.EmailUseAccountRequestsLook,
-            EmailAccentColor = Config.EmailAccentColor,
-            EmailHeaderColor = Config.EmailHeaderColor,
-            EmailLogoUrl = Config.EmailLogoUrl
+            PublicUrl = body.PublicUrl ?? string.Empty,
+            SeerrUrl = Config.SeerrUrl,
+            EmailStyled = body.EmailStyled,
+            EmailUseAccountRequestsLook = body.EmailUseAccountRequestsLook,
+            EmailAccentColor = body.EmailAccentColor ?? string.Empty,
+            EmailHeaderColor = body.EmailHeaderColor ?? string.Empty,
+            EmailLogoUrl = body.EmailLogoUrl ?? string.Empty
         };
         var (subject, html) = _notifier.Render(c, Sample, SampleInfo, "Sample", new List<int>());
         return Ok(new { subject, html = await _mailer.PreviewAsync(c, html, _notifier.ServerName, ct).ConfigureAwait(false) });
@@ -237,4 +255,44 @@ public class EmailHubController : ControllerBase
 
     [HttpGet("Email/Default")]
     public IActionResult Default() => Ok(new { subject = PluginConfiguration.DefaultSubject, body = PluginConfiguration.DefaultBody });
+
+    /// <summary>The mail server and Seerr settings saved in Account Requests or Password Reset, to copy into this plugin.</summary>
+    [HttpGet("Import/{plugin}")]
+    public IActionResult Import([FromRoute] string plugin)
+    {
+        var name = plugin switch { "AccountRequests" => "Account Requests", "PasswordReset" => "Password Reset", _ => null };
+        if (name is null)
+        {
+            return NotFound(new { error = "Unknown plugin." });
+        }
+
+        var path = Path.Combine(_configurationsPath, $"Jellyfin.Plugin.{plugin}.xml");
+        if (!System.IO.File.Exists(path))
+        {
+            return NotFound(new { error = $"The {name} plugin's settings weren't found." });
+        }
+
+        try
+        {
+            var root = XDocument.Load(path).Root!;
+            string Get(string n) => root.Element(n)?.Value ?? string.Empty;
+            var result = new Dictionary<string, object> { ["SeerrUrl"] = Get("SeerrUrl"), ["SeerrApiKey"] = Get("SeerrApiKey"), ["PublicUrl"] = Get("PublicUrl") };
+            if (Get("SmtpHost").Length > 0)
+            {
+                foreach (var key in new[] { "SmtpHost", "SmtpUsername", "SmtpPassword", "SmtpFromAddress", "SmtpFromName" })
+                {
+                    result[key] = Get(key);
+                }
+
+                result["SmtpPort"] = int.TryParse(Get("SmtpPort"), out var port) ? port : 587;
+                result["SmtpUseTls"] = !string.Equals(Get("SmtpUseTls"), "false", StringComparison.OrdinalIgnoreCase);
+            }
+
+            return Ok(result);
+        }
+        catch (Exception ex) when (ex is IOException or System.Xml.XmlException or UnauthorizedAccessException)
+        {
+            return BadRequest(new { error = $"Couldn't read the {name} settings: " + ex.Message });
+        }
+    }
 }
