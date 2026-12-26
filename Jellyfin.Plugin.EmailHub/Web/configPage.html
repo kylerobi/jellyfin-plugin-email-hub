@@ -365,17 +365,19 @@
             <div class="eh-tab" data-tab="plugins">
                 <section class="eh-card">
                     <h2>Send through Email Hub</h2>
-                    <p class="eh-lead">Password Reset and Account Requests hand their emails over inside Jellyfin and don't need anything here. This address is only for your own scripts.</p>
+                    <p class="eh-lead">Other Jellyfin plugins, such as Password Reset and Account Requests, hand their emails over inside Jellyfin and don't need anything here. Your own scripts and apps can send too, if you allow it.</p>
                     <div class="selectContainer">
-                        <label class="selectLabel" for="SendFrom">Who can use the send address</label>
+                        <label class="selectLabel" for="SendFrom">Who can send through Email Hub</label>
                         <select id="SendFrom" data-key="SendFrom" class="eh-select">
-                            <option value="server">Only this server (localhost)</option>
-                            <option value="lan">Devices on the home network</option>
+                            <option value="plugins">Jellyfin plugins only</option>
+                            <option value="server">Also this server (localhost)</option>
+                            <option value="lan">Also devices on the home network</option>
                             <option value="any">Anyone with the key, also from the internet</option>
                         </select>
                         <div class="fieldDescription" id="SendFromNote"></div>
-                        <div class="eh-more">Everyone else gets "not found", even with the right key. Requests that come through a reverse proxy or tunnel count as coming from outside, wherever it runs.</div>
+                        <div class="eh-more">Jellyfin plugins can always send. Everyone who isn't allowed gets "not found", even with the right key. Requests that come through a reverse proxy or tunnel count as coming from outside, wherever it runs.</div>
                     </div>
+                    <div id="SendAddressOptions">
                     <div class="inputContainer">
                         <input is="emby-input" type="text" id="SendUrl" label="Send address" autocomplete="off" spellcheck="false" />
                         <input type="hidden" data-key="SendAddress" />
@@ -383,11 +385,12 @@
                         <div class="eh-more">Type your own address if you like, such as http://172.17.0.1:8096/my-mail. The part after the port can be anything, and it replaces /EmailHub/Send. The part before it has to be an address that already reaches Jellyfin.<br><br>Scripts POST a JSON message here with the key in the X-EmailHub-Key header. The message has To (an address) or UserId (a Jellyfin user, whose address is looked up), Subject and Html. The key is kept in this plugin's settings file on the server.</div>
                     </div>
                     <button is="emby-button" type="button" id="SendDefaultBtn" class="raised emby-button"><span>Restore default</span></button>
-                    <div class="fieldDescription">Puts both settings back to localhost and /EmailHub/Send. Takes effect when you save.</div>
+                    <div class="fieldDescription">Back to Jellyfin plugins only, and /EmailHub/Send as the address. Takes effect when you save.</div>
                     <div class="eh-divide">
                     <button is="emby-button" type="button" id="NewKeyBtn" class="raised emby-button"><span>Make a new key</span></button>
                     <div class="fieldDescription">The old key stops working right away. Scripts that use it need the new one.</div>
                     <div class="eh-msg" id="KeyMsg"></div>
+                    </div>
                     </div>
                 </section>
             </div>
@@ -630,7 +633,7 @@
             // What's wrong with the typed address, or nothing.
             function addressProblem() {
                 var v = ownAddress.value.trim(), u;
-                if (!v) return '';
+                if (!v || $('SendFrom').value === 'plugins') return '';
                 try { u = new URL(v); } catch (e) { u = null; }
                 if (!u || !/^https?:\/\//i.test(v)) return 'Type a full address, starting with http:// or https://.';
                 if (u.search || u.hash || u.username || u.password) return "The address can't contain ?, # or a sign-in.";
@@ -638,16 +641,18 @@
             }
             function showSendAddress() {
                 var from = $('SendFrom').value, own = ownAddress.value.trim(), problem = addressProblem(), note = 'POST a JSON message here with the key in the X-EmailHub-Key header.';
+                $('SendAddressOptions').hidden = from === 'plugins';
                 if (document.activeElement !== $('SendUrl')) $('SendUrl').value = own || defaultAddress();
-                if (own && !problem) {
+                if (own && !problem && from !== 'plugins') {
                     var u = new URL(own), local = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname);
-                    if (from === 'server' && !local) note = 'Only this server (localhost) is allowed above, so this address will get "not found". Choose the home network option to use it.';
+                    if (from === 'server' && !local) note = 'Only this server is allowed above, so this address will get "not found". Choose the home network option to use it.';
                     else if (from !== 'any' && u.protocol === 'https:') note = 'https usually goes through a reverse proxy, which counts as coming from outside. Use the direct http address, or allow anyone with the key.';
                     else if (/^\/*$/.test(u.pathname)) note = 'Nothing after the port, so scripts still need to add ' + sendPath + '.';
                 }
                 $('SendUrlNote').textContent = problem || note;
                 $('SendUrlNote').classList.toggle('eh-err', !!problem);
-                $('SendFromNote').textContent = from === 'any' ? 'If Jellyfin can be reached from the internet, so can this address. The key still protects it.'
+                $('SendFromNote').textContent = from === 'plugins' ? 'Requests from outside Jellyfin are refused, even with the key.'
+                    : from === 'any' ? 'If Jellyfin can be reached from the internet, so can this address. The key still protects it.'
                     : from === 'lan' ? 'Containers and devices with a private address, connecting to Jellyfin directly.'
                     : 'If Jellyfin runs in Docker, that means inside its own container. Scripts on the host need the home network option.';
             }
@@ -658,7 +663,7 @@
             });
             $('SendUrl').addEventListener('blur', function () { setTimeout(showSendAddress); });
             $('SendDefaultBtn').addEventListener('click', function () {
-                $('SendFrom').value = 'server';
+                $('SendFrom').value = 'plugins';
                 ownAddress.value = '';
                 showSendAddress();
                 setDirty(true);

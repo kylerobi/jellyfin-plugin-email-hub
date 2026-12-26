@@ -4,7 +4,7 @@ A Jellyfin plugin that is one place for your server's email: the mail server, th
 
 - **Request emails:** people get an email when something they requested in [Seerr](https://github.com/seerr-team/seerr) (or Jellyseerr) is ready to watch.
 - **Shared by other plugins:** [Password Reset](https://github.com/kylerobi/jellyfin-plugin-password-reset) and [Account Requests](https://github.com/kylerobi/jellyfin-plugin-account-requests) can send through it, so the mail server and look are set up once.
-- **Open to your own scripts:** send an email with one web request, for example when a backup finishes. Only the server itself can do this until you allow more.
+- **Your own scripts, if you allow it:** send an email with one web request, for example when a backup finishes. Off by default.
 - **One look:** your logo or banner and colours on every email, with a live preview.
 - **Finds addresses by itself:** Jellyfin has no email field, so it uses the address held by Password Reset, Account Requests or Seerr.
 - **Logs:** what was sent, what is waiting and what failed, without anyone's address in it.
@@ -63,7 +63,7 @@ Seerr can send its own "Request Available" email (Settings → Notifications →
 | Seerr | The connection to Seerr, which requests to email about, the button in the email, and timing. |
 | People | Where each person's address comes from, and who shouldn't get request emails. |
 | Email | The mail server, the look, the wording of the request email, and a preview. |
-| Other plugins | Who can use the send address, the address itself, and a button to make a new key. |
+| Other plugins | Who can send through Email Hub and, for scripts, the address to use and a button to make a new key. |
 | Logs | Everything the plugin did, with filters and search. |
 
 ## Request emails
@@ -90,6 +90,8 @@ Both plugins are optional and only read, and each can be switched off as a sourc
 ## Sending your own emails
 
 ### From a script or another app
+
+This is off by default. First choose who can send under **Who can send through Email Hub** on the Other plugins tab (see [below](#who-can-send)).
 
 Send a `POST` request to `/EmailHub/Send` with the key in the `X-EmailHub-Key` header and a JSON message:
 
@@ -124,22 +126,25 @@ The key is the `SendKey` value in the plugin's settings file, `plugins/configura
 | `200` | The mail server accepted the email. |
 | `400` | Something in the message is missing or wrong, there's no address for that user, or the mail server refused it. The answer says which. |
 | `401` | The key is missing or wrong. |
-| `404` | This caller isn't allowed to use the address (see below), or the address was changed. |
+| `404` | This caller isn't allowed to send (see below), or the address was changed. |
 
-**Who can use it**
+### Who can send
 
-By default only the server itself can. Change that under **Who can use the send address** on the Other plugins tab:
+Other Jellyfin plugins always can. **Who can send through Email Hub** on the Other plugins tab decides who else can, with the key:
 
 | Setting | Who can send, with the key |
 | --- | --- |
-| Only this server (localhost) | Programs on the same machine. If Jellyfin runs in Docker, that means inside its own container, for example with `docker exec`. |
-| Devices on the home network | Also other containers and devices with a private address (`10.x.x.x`, `172.16.x.x` to `172.31.x.x`, `192.168.x.x`) that connect to Jellyfin directly. Choose this for scripts on the Docker host. |
+| Jellyfin plugins only (default) | Nobody outside Jellyfin. Requests to the address are refused, even with the right key. |
+| Also this server (localhost) | Programs on the same machine. If Jellyfin runs in Docker, that means inside its own container, for example with `docker exec`. |
+| Also devices on the home network | The same, and other containers and devices with a private address (`10.x.x.x`, `172.16.x.x` to `172.31.x.x`, `192.168.x.x`) that connect to Jellyfin directly. Choose this for scripts on the Docker host. |
 | Anyone with the key | Everyone who can reach Jellyfin, including from the internet if it's public. |
 
 The part of the address after the port can be changed there too. `/EmailHub/Send` then stops answering. **Restore default** puts both settings back.
 
+Version 1.0.0 allowed the server itself by default. Updating keeps the setting you have, so scripts that work now keep working. Choose **Jellyfin plugins only** if you don't use any.
+
 <p align="center">
-  <img src="docs/screenshots/admin-other-plugins.png" width="800" alt="The Other plugins tab: who can use the send address, the address, Restore default, and Make a new key">
+  <img src="docs/screenshots/admin-other-plugins.png" width="800" alt="The Other plugins tab: who can send through Email Hub, set to Jellyfin plugins only">
 </p>
 
 ### From another Jellyfin plugin
@@ -160,9 +165,9 @@ Plugins on the same server don't need the address or the key. They hand over the
 **Who can do what**
 
 - The settings, logs and every other function are for Jellyfin administrators only. Two addresses answer without a Jellyfin sign-in:
-  - `/EmailHub/Send`, which needs the key and an allowed caller. Everyone else gets "not found", even with the right key, unless you choose **Anyone with the key**.
+  - `/EmailHub/Send`, which needs the key and an allowed caller. By default no caller is allowed: it answers "not found", even with the right key.
   - `/EmailHub/New`, the recently added page. By itself it only shows your server's name and accent colour. The list is loaded with the visitor's own Jellyfin sign-in, so they only see what they already can.
-- Requests that come through a reverse proxy or tunnel count as coming from outside, even if it runs on the same machine. The plugin recognises them by the headers proxies add, such as `X-Forwarded-For`. A proxy that adds none of them looks like a local device, so leave the setting on localhost if yours is set up that way.
+- Requests that come through a reverse proxy or tunnel count as coming from outside, even if it runs on the same machine. The plugin recognises them by the headers proxies add, such as `X-Forwarded-For`. A proxy that adds none of them looks like a local device, so if yours is set up that way, don't allow this server or the home network.
 
 **The send key**
 
@@ -188,7 +193,7 @@ Plugins on the same server don't need the address or the key. They hand over the
 
 - **Nobody gets an email:** look at the Logs tab first. It shows failures with the mail server's reason, and people without an address.
 - **Nothing happened after the first check:** that's expected. It only notes what's already available. Emails start with the next request that becomes available.
-- **A script gets `404`:** the caller isn't allowed. In Docker, scripts on the host need **Devices on the home network** and the direct address, not the one through your proxy.
+- **A script gets `404`:** the caller isn't allowed. Only Jellyfin plugins can send until you change **Who can send through Email Hub**. In Docker, scripts on the host need **Also devices on the home network** and the direct address, not the one through your proxy.
 - **"Port 465 isn't supported":** use port 587 with TLS on.
 - **People get two emails:** turn off Seerr's own "Request Available" email.
 

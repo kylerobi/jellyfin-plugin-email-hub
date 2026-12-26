@@ -22,6 +22,12 @@ public static class SendAccess
             return true;
         }
 
+        // "plugins" and anything unknown: nobody. Other plugins use HubApi and don't come through here.
+        if (sendFrom is not ("server" or "lan"))
+        {
+            return false;
+        }
+
         var ip = context.Connection.RemoteIpAddress;
         if (ip is null || ProxyHeaders.Any(context.Request.Headers.ContainsKey))
         {
