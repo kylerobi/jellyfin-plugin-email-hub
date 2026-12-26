@@ -95,6 +95,18 @@
                 #EmailHubPage .ehInfoPopup a { color: #00a4dc; }
                 #EmailHubPage table.eh-users td:first-child:has(input) { width: 3.5em; }
                 #EmailHubPage .eh-scroll { overflow-x: auto; }
+                #EmailHubPage .eh-filters { margin: 0 0 1em; }
+                #EmailHubPage .eh-card .eh-filters select.eh-select { flex: 0 1 15em; width: auto; }
+                #EmailHubPage .eh-filters input { flex: 1 1 12em; min-width: 0; box-sizing: border-box; padding: .55em .6em; background: #292929; color: #fff; border: 1px solid rgba(255,255,255,.2); border-radius: .2em; font: inherit; }
+                #EmailHubPage #LogTable td { vertical-align: top; }
+                #EmailHubPage #LogTable td:first-child, #EmailHubPage #LogTable .eh-pill { white-space: nowrap; }
+                #EmailHubPage #LogTable .fieldDescription { overflow-wrap: anywhere; }
+                @media (max-width: 700px) {
+                    #EmailHubPage #LogTable thead { display: none; }
+                    #EmailHubPage #LogTable tr { display: block; padding: .6em 0; border-bottom: 1px solid rgba(255,255,255,.1); }
+                    #EmailHubPage #LogTable td { display: block; padding: .1em 0; border: 0; }
+                    #EmailHubPage #LogTable td:empty { display: none; }
+                }
             </style>
 
             <div class="eh-setup" id="Setup" hidden>
@@ -104,11 +116,11 @@
 
             <div class="eh-tabs" id="Tabs">
                 <button type="button" class="eh-on" data-tab="activity"><span>Activity</span></button>
-                <button type="button" data-tab="requests"><span>Request emails</span></button>
-                <button type="button" data-tab="people"><span>People</span></button>
                 <button type="button" data-tab="seerr"><span>Seerr</span></button>
+                <button type="button" data-tab="people"><span>People</span></button>
                 <button type="button" data-tab="email"><span>Email</span></button>
                 <button type="button" data-tab="plugins"><span>Other plugins</span></button>
+                <button type="button" data-tab="logs"><span>Logs</span></button>
             </div>
 
             <form id="EmailHubForm">
@@ -134,10 +146,48 @@
                 </section>
             </div>
 
-            <!-- ============ Request emails ============ -->
-            <div class="eh-tab" data-tab="requests">
+            <!-- ============ Logs ============ -->
+            <div class="eh-tab" data-tab="logs">
                 <section class="eh-card">
-                    <h2>Tell people their request is ready</h2>
+                    <h2>Logs</h2>
+                    <p class="eh-lead">What Email Hub did: emails sent, emails that failed, and what the first check noted without emailing anyone. Email addresses aren't logged. The newest 1,000 lines are kept.</p>
+                    <div class="eh-inline eh-filters">
+                        <select id="LogKind" class="eh-select" aria-label="Show">
+                            <option value="">Everything</option>
+                            <option value="sent">Emails sent</option>
+                            <option value="failed">Problems</option>
+                            <option value="queued">Waiting to combine</option>
+                            <option value="noted">Noted, nothing sent</option>
+                            <option value="skipped no-email">Not emailed</option>
+                            <option value="info">Checks</option>
+                        </select>
+                        <input type="search" id="LogSearch" placeholder="Search title or person" aria-label="Search the log" autocomplete="off" />
+                        <button is="emby-button" type="button" id="LogRefresh" class="raised emby-button"><span>Refresh</span></button>
+                        <button is="emby-button" type="button" id="LogClear" class="raised emby-button"><span>Clear log</span></button>
+                    </div>
+                    <div class="eh-msg" id="LogMsg" role="status"></div>
+                    <table class="eh-users" id="LogTable" hidden>
+                        <thead><tr><th>When</th><th>What</th><th>Person</th><th>Result</th></tr></thead>
+                        <tbody id="LogRows"></tbody>
+                    </table>
+                    <div class="eh-actions"><button is="emby-button" type="button" id="LogMore" class="raised emby-button" hidden><span>Show more</span></button></div>
+                </section>
+            </div>
+
+            <!-- ============ Seerr ============ -->
+            <div class="eh-tab" data-tab="seerr">
+                <section class="eh-card">
+                    <h2>Seerr connection</h2>
+                    <p class="eh-lead">Works with Seerr and Jellyseerr. Requests are only read; nothing is changed in Seerr.</p>
+                    <div class="eh-grid">
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="SeerrUrl" placeholder="http://seerr:5055" label="Seerr address" /><div class="fieldDescription">As this server reaches it.</div><div class="eh-more">Use an address this Jellyfin server can reach. If both run in Docker on the same network, use the container name and port (e.g. http://seerr:5055).</div></div>
+                    <div class="inputContainer"><input is="emby-input" type="password" data-key="SeerrApiKey" autocomplete="off" label="API key" /><div class="fieldDescription">In Seerr: Settings → General.</div></div>
+                    </div>
+                    <div class="eh-actions"><button is="emby-button" type="button" id="TestSeerrBtn" class="raised emby-button"><span>Save and test</span></button></div>
+                    <div class="eh-msg" id="SeerrMsg"></div>
+                </section>
+                <section class="eh-card">
+                    <h2>Request emails</h2>
                     <p class="eh-lead">People get an email when something they requested in Seerr becomes available. Titles that arrive close together share one email.</p>
                     <div class="eh-opt">
                         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="Enabled" /><span>Send request emails</span></label>
@@ -201,7 +251,7 @@
                     </div></div>
                     <div class="eh-source"><span class="eh-num">3</span><div>
                         <strong>Seerr</strong>
-                        <div class="fieldDescription">The address on the Seerr account that made the request.</div>
+                        <div class="fieldDescription">The address on their Seerr account.</div>
                     </div></div>
                 </section>
                 <section class="eh-card">
@@ -212,20 +262,6 @@
                         <thead><tr><th>Send</th><th>User</th><th>Address from</th></tr></thead>
                         <tbody id="UserRows"></tbody>
                     </table>
-                </section>
-            </div>
-
-            <!-- ============ Seerr ============ -->
-            <div class="eh-tab" data-tab="seerr">
-                <section class="eh-card">
-                    <h2>Seerr connection</h2>
-                    <p class="eh-lead">Works with Seerr and Jellyseerr. Requests are only read; nothing is changed in Seerr.</p>
-                    <div class="eh-grid">
-                    <div class="inputContainer"><input is="emby-input" type="text" data-key="SeerrUrl" placeholder="http://seerr:5055" label="Seerr address" /><div class="fieldDescription">As this server reaches it.</div><div class="eh-more">Use an address this Jellyfin server can reach. If both run in Docker on the same network, use the container name and port (e.g. http://seerr:5055).</div></div>
-                    <div class="inputContainer"><input is="emby-input" type="password" data-key="SeerrApiKey" autocomplete="off" label="API key" /><div class="fieldDescription">In Seerr: Settings → General.</div></div>
-                    </div>
-                    <div class="eh-actions"><button is="emby-button" type="button" id="TestSeerrBtn" class="raised emby-button"><span>Save and test</span></button></div>
-                    <div class="eh-msg" id="SeerrMsg"></div>
                 </section>
             </div>
 
@@ -329,8 +365,25 @@
             <div class="eh-tab" data-tab="plugins">
                 <section class="eh-card">
                     <h2>Send through Email Hub</h2>
-                    <p class="eh-lead">Other plugins and scripts can send email with this mail server and look.</p>
-                    <div class="inputContainer"><input is="emby-input" type="text" id="SendUrl" readonly label="Send address" /><div class="fieldDescription">POST a JSON message here with the key in the X-EmailHub-Key header.</div><div class="eh-more">The message has To (an address) or UserId (a Jellyfin user, whose address is looked up), Subject and Html. The key is kept in this plugin's settings file on the server, where other plugins can read it.</div></div>
+                    <p class="eh-lead">Password Reset and Account Requests hand their emails over inside Jellyfin and don't need anything here. This address is only for your own scripts.</p>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="SendFrom">Who can use the send address</label>
+                        <select id="SendFrom" data-key="SendFrom" class="eh-select">
+                            <option value="server">Only this server (localhost)</option>
+                            <option value="lan">Devices on the home network</option>
+                            <option value="any">Anyone with the key, also from the internet</option>
+                        </select>
+                        <div class="fieldDescription" id="SendFromNote"></div>
+                        <div class="eh-more">Everyone else gets "not found", even with the right key. Requests that come through a reverse proxy or tunnel count as coming from outside, wherever it runs.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="text" id="SendUrl" label="Send address" autocomplete="off" spellcheck="false" />
+                        <input type="hidden" data-key="SendAddress" />
+                        <div class="fieldDescription" id="SendUrlNote"></div>
+                        <div class="eh-more">Type your own address if you like, such as http://172.17.0.1:8096/my-mail. The part after the port can be anything, and it replaces /EmailHub/Send. The part before it has to be an address that already reaches Jellyfin.<br><br>Scripts POST a JSON message here with the key in the X-EmailHub-Key header. The message has To (an address) or UserId (a Jellyfin user, whose address is looked up), Subject and Html. The key is kept in this plugin's settings file on the server.</div>
+                    </div>
+                    <button is="emby-button" type="button" id="SendDefaultBtn" class="raised emby-button"><span>Restore default</span></button>
+                    <div class="fieldDescription">Puts both settings back to localhost and /EmailHub/Send. Takes effect when you save.</div>
                     <div class="eh-divide">
                     <button is="emby-button" type="button" id="NewKeyBtn" class="raised emby-button"><span>Make a new key</span></button>
                     <div class="fieldDescription">The old key stops working right away. Scripts that use it need the new one.</div>
@@ -382,8 +435,8 @@
 
             function setDirty(on) { $('Dirty').hidden = !on; }
 
-            // Activity and Other plugins have nothing to save.
-            function showSave() { $('SaveRow').style.display = /activity|plugins/.test(currentTab()) ? 'none' : ''; }
+            // Activity and Logs have nothing to save.
+            function showSave() { $('SaveRow').style.display = /activity|logs/.test(currentTab()) ? 'none' : ''; }
 
             all('#Tabs button').forEach(function (b) {
                 b.addEventListener('click', function () {
@@ -393,6 +446,7 @@
                     all('.eh-tab').forEach(function (x) { x.classList.toggle('eh-on', x.getAttribute('data-tab') === t); });
                     showSave();
                     if (t === 'activity') loadStatus();
+                    if (t === 'logs') loadLog();
                     if (t === 'email') preview();
                 });
             });
@@ -402,6 +456,9 @@
 
             function loadStatus() {
                 return api('GET', 'EmailHub/Status').then(function (s) {
+                    sendPort = s.sendPort;
+                    sendPath = s.sendPath;
+                    showSendAddress();
                     var line = [s.lastCheck ? 'Last checked ' + new Date(s.lastCheck).toLocaleString() + '.' : 'Not checked since Jellyfin started.'];
                     line.push(s.baseline ? s.sent + (s.sent === 1 ? ' request' : ' requests') + ' emailed about so far.' : "The first check only notes what's already available, without emailing anyone.");
                     if (s.noEmail) line.push(s.noEmail + ' waiting for an email address.');
@@ -425,12 +482,46 @@
                 api('POST', 'EmailHub/Reset').then(function (r) { say('CheckMsg', r.message, 'ok'); }, fail('CheckMsg')).then(loadStatus);
             });
 
+            // ---------- logs ----------
+            var LOG_KINDS = { sent: ['ok', 'Emailed'], failed: ['bad', 'Problem'], queued: ['wait', 'Waiting to combine'], noted: ['none', 'Noted, not emailed'], skipped: ['none', 'Turned off for them'], 'no-email': ['none', 'No email address'], info: ['none', 'Info'] };
+            var logLines = [], logShown = 100;
+
+            function drawLog() {
+                var kinds = $('LogKind').value, find = $('LogSearch').value.trim().toLowerCase();
+                var lines = logLines.filter(function (l) {
+                    return (!kinds || kinds.split(' ').indexOf(l.kind) >= 0) && (!find || ((l.what || '') + ' ' + (l.user || '')).toLowerCase().indexOf(find) >= 0);
+                });
+                $('LogRows').innerHTML = lines.slice(0, logShown).map(function (l) {
+                    var k = LOG_KINDS[l.kind] || ['none', l.kind];
+                    return '<tr><td>' + esc(new Date(l.utc).toLocaleString()) + '</td><td>' + esc(l.what) + (l.detail ? '<div class="fieldDescription">' + esc(l.detail) + '</div>' : '') +
+                        '</td><td>' + esc(l.user) + '</td><td><span class="eh-pill ' + k[0] + '">' + esc(k[1]) + '</span></td></tr>';
+                }).join('');
+                $('LogTable').hidden = !lines.length;
+                $('LogMore').hidden = lines.length <= logShown;
+                $('LogClear').hidden = !logLines.length;
+                say('LogMsg', lines.length ? '' : logLines.length ? 'Nothing matches.' : 'Nothing logged yet.');
+            }
+            function loadLog() {
+                return api('GET', 'EmailHub/Log').then(function (r) { logLines = r; logShown = 100; drawLog(); }, fail('LogMsg'));
+            }
+            $('LogKind').addEventListener('change', function () { logShown = 100; drawLog(); });
+            $('LogSearch').addEventListener('input', function () { logShown = 100; drawLog(); });
+            // Enter would press Save, which is hidden on this tab.
+            $('LogSearch').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+            $('LogMore').addEventListener('click', function () { logShown += 100; drawLog(); });
+            $('LogRefresh').addEventListener('click', loadLog);
+            $('LogClear').addEventListener('click', function () {
+                Dashboard.confirm('This removes every line from the log. Emails already handled stay remembered.', 'Clear the log?', function (ok) {
+                    if (ok) api('DELETE', 'EmailHub/Log').then(loadLog, fail('LogMsg'));
+                });
+            });
+
             // ---------- people ----------
             function loadUsers() {
                 return api('GET', 'EmailHub/Users').then(function (users) {
                     say('UsersMsg', '');
                     $('UserRows').innerHTML = users.map(function (u) {
-                        return '<tr><td><input type="checkbox" class="eh-person" data-id="' + esc(u.id) + '" aria-label="Email ' + esc(u.name) + '"' + (u.excluded ? '' : ' checked') + '></td><td>' + esc(u.name) + '</td><td>' + esc(u.source || 'Seerr, if their account has one') + '</td></tr>';
+                        return '<tr><td><input type="checkbox" class="eh-person" data-id="' + esc(u.id) + '" aria-label="Email ' + esc(u.name) + '"' + (u.excluded ? '' : ' checked') + '></td><td>' + esc(u.name) + '</td><td>' + esc(u.source || (u.seerrRead ? 'No address found' : "Not known, Seerr couldn't be read")) + '</td></tr>';
                     }).join('');
                 }, fail('UsersMsg'));
             }
@@ -511,6 +602,7 @@
 
             // Show only what goes with the chosen option.
             function showWhen() {
+                showSendAddress();
                 all('[data-when]').forEach(function (el) {
                     var w = el.getAttribute('data-when').split('=');
                     el.hidden = $(w[0]).value !== w[1];
@@ -528,12 +620,56 @@
                 el.addEventListener('input', function () { page.querySelector('[data-key="' + el.getAttribute('data-for') + '"]').value = el.value; showColours(); });
             });
 
+            // The address scripts should use, which depends on where they're allowed to connect from.
+            var sendPort = 8096, sendPath = '/EmailHub/Send';
+            var ownAddress = page.querySelector('[data-key="SendAddress"]');
+            function defaultAddress() {
+                var from = $('SendFrom').value;
+                return from === 'any' ? ApiClient.getUrl('EmailHub/Send') : 'http://' + (from === 'lan' ? 'YOUR-SERVER-IP' : 'localhost') + ':' + sendPort + sendPath;
+            }
+            // What's wrong with the typed address, or nothing.
+            function addressProblem() {
+                var v = ownAddress.value.trim(), u;
+                if (!v) return '';
+                try { u = new URL(v); } catch (e) { u = null; }
+                if (!u || !/^https?:\/\//i.test(v)) return 'Type a full address, starting with http:// or https://.';
+                if (u.search || u.hash || u.username || u.password) return "The address can't contain ?, # or a sign-in.";
+                return '';
+            }
+            function showSendAddress() {
+                var from = $('SendFrom').value, own = ownAddress.value.trim(), problem = addressProblem(), note = 'POST a JSON message here with the key in the X-EmailHub-Key header.';
+                if (document.activeElement !== $('SendUrl')) $('SendUrl').value = own || defaultAddress();
+                if (own && !problem) {
+                    var u = new URL(own), local = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname);
+                    if (from === 'server' && !local) note = 'Only this server (localhost) is allowed above, so this address will get "not found". Choose the home network option to use it.';
+                    else if (from !== 'any' && u.protocol === 'https:') note = 'https usually goes through a reverse proxy, which counts as coming from outside. Use the direct http address, or allow anyone with the key.';
+                    else if (/^\/*$/.test(u.pathname)) note = 'Nothing after the port, so scripts still need to add ' + sendPath + '.';
+                }
+                $('SendUrlNote').textContent = problem || note;
+                $('SendUrlNote').classList.toggle('eh-err', !!problem);
+                $('SendFromNote').textContent = from === 'any' ? 'If Jellyfin can be reached from the internet, so can this address. The key still protects it.'
+                    : from === 'lan' ? 'Containers and devices with a private address, connecting to Jellyfin directly.'
+                    : 'If Jellyfin runs in Docker, that means inside its own container. Scripts on the host need the home network option.';
+            }
+            $('SendUrl').addEventListener('input', function () {
+                var v = $('SendUrl').value.trim();
+                ownAddress.value = v === defaultAddress() ? '' : v;
+                showSendAddress();
+            });
+            $('SendUrl').addEventListener('blur', function () { setTimeout(showSendAddress); });
+            $('SendDefaultBtn').addEventListener('click', function () {
+                $('SendFrom').value = 'server';
+                ownAddress.value = '';
+                showSendAddress();
+                setDirty(true);
+            });
+
             // What still has to be filled in, from the saved settings.
             function showSetup() {
                 var todo = [];
                 if (!config.SmtpHost || !config.SmtpFromAddress) todo.push(['email', 'Add your mail server', 'so emails can be sent']);
                 if (!config.SeerrUrl || !config.SeerrApiKey) todo.push(['seerr', 'Connect Seerr', 'so the plugin can see requests']);
-                if (!config.PublicUrl) todo.push(['requests', 'Set the public Jellyfin address', 'so Watch now opens Jellyfin']);
+                if (!config.PublicUrl) todo.push(['seerr', 'Set the public Jellyfin address', 'so Watch now opens Jellyfin']);
                 $('SetupList').innerHTML = todo.map(function (t) { return '<li><button type="button" data-go="' + t[0] + '">' + t[1] + '</button> ' + t[2] + '.</li>'; }).join('');
                 $('Setup').hidden = !todo.length;
             }
@@ -630,7 +766,7 @@
                 $('EmailHubForm').addEventListener(n, function (e) {
                     showWhen();
                     showColours();
-                    if (e.target.matches('[data-key], [data-for], #LookMode, .eh-person')) { setDirty(true); previewSoon(); }
+                    if (e.target.matches('[data-key], [data-for], #LookMode, #SendUrl, .eh-person')) { setDirty(true); previewSoon(); }
                     else if (n === 'change' && e.target === $('PreviewSeveral')) preview();
                 });
             });
@@ -670,6 +806,11 @@
             }
 
             function save() {
+                if (addressProblem()) {
+                    page.querySelector('#Tabs button[data-tab="plugins"]').click();
+                    $('SendUrl').focus();
+                    return Promise.reject(new Error('Fix the send address on the Other plugins tab first.'));
+                }
                 collect(config);
                 var people = all('.eh-person');
                 // Left alone if the list couldn't be loaded.
@@ -727,7 +868,6 @@
             var infoized = false;
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
-                $('SendUrl').value = ApiClient.getUrl('EmailHub/Send');
                 ApiClient.getPluginConfiguration(pluginId).then(function (c) {
                     config = c;
                     fill();

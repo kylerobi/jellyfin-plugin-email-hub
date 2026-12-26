@@ -22,17 +22,21 @@ public class EmailHubController : ControllerBase
     private readonly SeerrClient _seerr;
     private readonly Mailer _mailer;
     private readonly StateStore _state;
+    private readonly LogStore _log;
     private readonly EmailLookup _lookup;
+    private readonly SeerrAddresses _seerrAddresses;
     private readonly IUserManager _users;
     private readonly string _configurationsPath;
 
-    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, EmailLookup lookup, IUserManager users, IApplicationPaths paths)
+    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, LogStore log, EmailLookup lookup, SeerrAddresses seerrAddresses, IUserManager users, IApplicationPaths paths)
     {
         _notifier = notifier;
         _seerr = seerr;
         _mailer = mailer;
         _state = state;
+        _log = log;
         _lookup = lookup;
+        _seerrAddresses = seerrAddresses;
         _users = users;
         _configurationsPath = paths.PluginConfigurationsPath;
     }
@@ -94,12 +98,19 @@ public class EmailHubController : ControllerBase
 
     private const int MaxSendBytes = 2_000_000;
 
-    /// <summary>Checks the key before the message is read, so nothing is done for callers without it.</summary>
+    /// <summary>Checks where the call comes from and its key before the message is read, so nothing is done for anyone else.</summary>
     [AttributeUsage(AttributeTargets.Method)]
     private sealed class SendKeyAttribute : Attribute, IAuthorizationFilter
     {
         public void OnAuthorization(AuthorizationFilterContext context)
         {
+            if (!SendAccess.Allowed(Config.SendFrom, context.HttpContext) || !SendAddressHook.RightAddress(Config.SendAddress, context.HttpContext))
+            {
+                // As if there were nothing here.
+                context.Result = new NotFoundResult();
+                return;
+            }
+
             var key = Config.SendKey;
             var given = context.HttpContext.Request.Headers["X-EmailHub-Key"].ToString();
             if (string.IsNullOrEmpty(key) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(given)))
@@ -127,7 +138,7 @@ public class EmailHubController : ControllerBase
         var to = body.To?.Trim();
         if (string.IsNullOrEmpty(to) && body.UserId is { } id)
         {
-            to = _lookup.Find(Config, id, null)?.Email;
+            to = (await _lookup.FindAsync(Config, id, ct).ConfigureAwait(false))?.Email;
         }
 
         if (!EmailLookup.LooksLikeEmail(to))
@@ -137,7 +148,7 @@ public class EmailHubController : ControllerBase
 
         try
         {
-            await _mailer.SendAsync(Config, to!, body.Subject, body.Html, _notifier.ServerName, ct).ConfigureAwait(false);
+            await HubApi.SendLoggedAsync(_mailer, _log, "Sent with the key", to!, body.Subject, body.Html, _notifier.ServerName, ct).ConfigureAwait(false);
             return Ok(new { ok = true });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -203,7 +214,9 @@ public class EmailHubController : ControllerBase
             lastCheck = _notifier.LastCheckUtc,
             lastError = _notifier.LastError,
             baseline = _state.BaselineUtc,
-            sent = _state.Count("sent"),
+            sendPort = _notifier.HttpPort,
+            sendPath = Request.PathBase + SendAddressHook.DefaultPath,
+            sent = _state.EmailedCount(),
             noEmail = _state.Count("no-email"),
             recent = _state.Recent(50).Select(e => new
             {
@@ -218,16 +231,35 @@ public class EmailHubController : ControllerBase
         });
     }
 
+    [HttpGet("Log")]
+    public IActionResult Log() => Ok(_log.All().Select(l => new
+    {
+        utc = l.Utc,
+        kind = l.Kind,
+        what = l.What ?? (l.RequestId is { } id ? $"Request {id}" : string.Empty),
+        user = l.User,
+        detail = l.Detail
+    }));
+
+    [HttpDelete("Log")]
+    public IActionResult ClearLog()
+    {
+        _log.Clear();
+        return Ok(new { message = "Log cleared." });
+    }
+
     [HttpGet("Users")]
-    public IActionResult Users()
+    public async Task<IActionResult> Users(CancellationToken ct)
     {
         var c = Config;
+        await _seerrAddresses.RefreshAsync(c, ct).ConfigureAwait(false);
         return Ok(_users.GetUsers().OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase).Select(u => new
         {
             id = u.Id,
             name = u.Username,
             excluded = c.ExcludedUsers.Contains(u.Id),
-            source = _lookup.Find(c, u.Id, null)?.Source
+            source = _lookup.Find(c, u.Id, null)?.Source,
+            seerrRead = _seerrAddresses.IsCurrent
         }));
     }
 
@@ -275,6 +307,7 @@ public class EmailHubController : ControllerBase
     public IActionResult Reset()
     {
         _state.Reset();
+        _log.Add(new LogLine { Kind = "info", What = "Started over", Detail = "The next check notes what's available then." });
         return Ok(new { message = "Done. The next check starts fresh from what is available then." });
     }
 
@@ -289,7 +322,7 @@ public class EmailHubController : ControllerBase
         try
         {
             var (subject, html) = _notifier.Render(Config, SampleItems(body.Several, false), "alex");
-            await _mailer.SendAsync(Config, body.To.Trim(), "Test: " + subject, html, _notifier.ServerName, ct).ConfigureAwait(false);
+            await HubApi.SendLoggedAsync(_mailer, _log, "Test from the settings page", body.To.Trim(), "Test: " + subject, html, _notifier.ServerName, ct).ConfigureAwait(false);
             return Ok(new { message = "Sent. Check that inbox (and its spam folder)." });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

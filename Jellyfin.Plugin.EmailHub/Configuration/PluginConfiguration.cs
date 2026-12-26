@@ -31,6 +31,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Key other plugins send with to use this plugin's mail (header X-EmailHub-Key). Made on first start; they read it from this file.</summary>
     public string SendKey { get; set; } = string.Empty;
 
+    /// <summary>Where the send address answers: "server" (this machine or container only), "lan" (private addresses, connecting directly) or "any".</summary>
+    public string SendFrom { get; set; } = "server";
+
+    /// <summary>The send address the administrator chose, such as http://172.17.0.1:8096/my-mail. Its path replaces /EmailHub/Send. Empty for the default.</summary>
+    public string SendAddress { get; set; } = string.Empty;
+
     /// <summary>Turns the checks and emails on or off.</summary>
     public bool Enabled { get; set; } = true;
 

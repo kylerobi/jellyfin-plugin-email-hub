@@ -35,6 +35,10 @@ public class Entry
     /// <summary>Episodes already emailed about while their season was airing, as "season x episode".</summary>
     public List<string> Episodes { get; set; } = new();
 
+    /// <summary>Only noted by the first check as partly available. A title is saved once there's something to email, so these have none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Noted => Status == "waiting" && Title is null;
+
     public bool Done => Status is "sent" or "baseline" or "skipped" or "failed";
 }
 
@@ -135,11 +139,30 @@ public class StateStore
         }
     }
 
+    /// <summary>What was emailed, or tried, lately. Requests only noted by the first check are left out: nothing was sent for them.</summary>
     public List<Entry> Recent(int count)
     {
         lock (_lock)
         {
-            return _data.Entries.Where(e => e.Status != "baseline").OrderByDescending(e => e.Utc).Take(count).ToList();
+            return _data.Entries.Where(e => e.Status != "baseline" && !e.Noted).OrderByDescending(e => e.Utc).Take(count).ToList();
+        }
+    }
+
+    /// <summary>Shows the first check found partly available and that are still being watched.</summary>
+    public List<Entry> Noted()
+    {
+        lock (_lock)
+        {
+            return _data.Entries.Where(e => e.Noted).ToList();
+        }
+    }
+
+    /// <summary>Requests someone was emailed about, including shows with more seasons to come.</summary>
+    public int EmailedCount()
+    {
+        lock (_lock)
+        {
+            return _data.Entries.Count(e => e.Status == "sent" || (e.Status == "waiting" && !e.Noted && e.Error is null));
         }
     }
 
