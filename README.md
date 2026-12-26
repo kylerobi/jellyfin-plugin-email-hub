@@ -1,47 +1,196 @@
 # Email Hub
 
-A Jellyfin plugin that is one place for your server's email: the SMTP settings, the look of the messages, and where people's addresses come from. Other plugins and scripts can send through it.
+A Jellyfin plugin that is one place for your server's email: the mail server, the look of the messages, and where people's addresses come from.
 
-Its first feature emails people when something they requested in [Seerr](https://github.com/seerr-team/seerr) (or Jellyseerr) becomes available, with the title, its poster and a button that opens Jellyfin.
+- **Request emails:** people get an email when something they requested in [Seerr](https://github.com/seerr-team/seerr) (or Jellyseerr) is ready to watch.
+- **Shared by other plugins:** [Password Reset](https://github.com/kylerobi/jellyfin-plugin-password-reset) and [Account Requests](https://github.com/kylerobi/jellyfin-plugin-account-requests) can send through it, so the mail server and look are set up once.
+- **Open to your own scripts:** send an email with one web request, for example when a backup finishes. Only the server itself can do this until you allow more.
+- **One look:** your logo or banner and colours on every email, with a live preview.
+- **Finds addresses by itself:** Jellyfin has no email field, so it uses the address held by Password Reset, Account Requests or Seerr.
+- **Logs:** what was sent, what is waiting and what failed, without anyone's address in it.
 
-Targets **Jellyfin 12** (.NET 10).
+Requires **Jellyfin 12** and an SMTP mail server. No other plugins are needed. Seerr is only needed for the request emails.
 
-## Request emails
+[Screenshots](#screenshots) · [Install](#install) · [Set up](#set-up) · [Request emails](#request-emails) · [Sending your own emails](#sending-your-own-emails) · [Security and privacy](#security-and-privacy) · [Troubleshooting](#troubleshooting)
 
-- Every few minutes the plugin reads the request list from Seerr with its API key. Nothing is written to Seerr.
-- The first check only notes what is already available, so nobody is emailed about old requests. After that, each request is emailed once, when it becomes available.
-- Movies: when the movie is available. Shows: when every requested season is available (or as each one is ready, if you turn that on). A season is ready once all its episodes are there; nobody is emailed about single episodes unless you turn on emails for shows still airing. Those cover requested seasons that still have episodes to air, and only episodes from the last two weeks, so a back catalogue being filled in stays quiet.
-- Titles that become ready close together go in one email per person. The plugin waits 30 minutes after the first one by default; you can change that, or set it to 0 to send at the next check.
-- The button opens a recently added list (`/EmailHub/New`): the newest movies and shows from every library the person can see, read with their own Jellyfin sign-in. It can open the title instead. Each title in the email also links to its own page.
-- Nobody is asked for an email address. For each request the plugin uses the first it finds: the address saved by the [Password Reset](https://github.com/kylerobi/jellyfin-plugin-password-reset) plugin, the one given to [Account Requests](https://github.com/kylerobi/jellyfin-plugin-account-requests) at sign-up, then the one on the person's Seerr account. Both plugins are optional, and are only read.
-- Emails use the same look as Account Requests' emails when that plugin is installed, or your own logo, banner and colours. The look can be copied from Account Requests or Password Reset.
+## Screenshots
 
-## Logs
+Screenshots are from a stock Jellyfin 12.4 web client with no custom CSS, using sample data.
 
-The **Logs** tab lists what the plugin did: every email it sent (including those from other plugins and tests), emails that failed and why, titles waiting to be combined, people it couldn't email, and what the first check noted without emailing anyone. Email addresses aren't logged. The newest 1,000 lines are kept in `log.json` in the plugin's data folder, readable only by the account Jellyfin runs as.
+<p align="center">
+  <img src="docs/screenshots/request-email.png" width="440" alt="A request email: Your requests are ready, with a card and poster for each of three titles and a button to see what is new">
+</p>
 
-## Sending from other plugins and scripts
+<p align="center">
+  <img src="docs/screenshots/admin-seerr.png" width="800" alt="The Seerr tab: Seerr address and API key, which requests to email about, what the button in the email opens, and timing">
+</p>
 
-`POST /EmailHub/Send` with JSON `{"To": "person@example.com", "Subject": "...", "Html": "<p>...</p>"}` and the header `X-EmailHub-Key`. Give `UserId` (a Jellyfin user id) instead of `To` to use the address on file for that person: from Password Reset, Account Requests or their Seerr account, in that order. The message goes out in the configured look. By default the address answers only on the server itself (localhost; in Docker, inside Jellyfin's own container). **Who can use the send address** on the Other plugins tab can open it to private addresses on the home network, or to anyone with the key. The address itself can be changed there too: the part after the port replaces `/EmailHub/Send`, which then stops answering, and **Restore default** puts it back. Other callers get "not found", and requests through a reverse proxy or tunnel count as coming from outside. The key is made on first start and kept in the plugin's settings file (`plugins/configurations/Jellyfin.Plugin.EmailHub.xml`), where other plugins on the server can read it; the Other plugins tab can make a new one.
+<p align="center">
+  <img src="docs/screenshots/admin-email.png" width="800" alt="The Email tab: mail server, look, the request message, and a live preview of the email">
+</p>
 
-### Seerr's own "Request Available" email
+<p align="center">
+  <img src="docs/screenshots/admin-people.png" width="800" alt="The People tab: the order addresses are looked up in, and where each user's address comes from">
+</p>
 
-Seerr can send a similar email itself (Settings, Notifications, Email). If you use this plugin, turn that one off so people don't get two. This plugin adds an email that follows what is really on your Jellyfin server, a link that opens the title in Jellyfin, the same look as your other plugin emails, and a switch to leave out particular people.
+<p align="center">
+  <img src="docs/screenshots/admin-logs.png" width="800" alt="The Logs tab: emails that were sent, one that failed with the reason, and a person without an address">
+</p>
 
 ## Install
 
-1. Dashboard, Plugins, Repositories, add `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json` (name it `KyleRobi`).
-2. Install **Email Hub** from the Catalog and restart Jellyfin.
+1. In Jellyfin, open **Dashboard → Plugins → Repositories** and add:
+   - Name: `KyleRobi`
+   - URL: `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json`
+2. Install **Email Hub** from the catalog and restart Jellyfin.
 
 ## Set up
 
 Open **Email Hub** in the Dashboard menu.
 
-1. **Email:** enter your SMTP server (port 587 with TLS; 465 isn't supported), or copy it from Account Requests or Password Reset, then send a sample.
-2. **Seerr:** enter its address and API key, then press Save and test. Below that, choose what people get emails about, and enter the address they open Jellyfin on, so the button opens it.
-3. **Activity:** press Check now. The first check only notes what's already available.
+1. **Email:** enter your mail server, or copy it from Account Requests or Password Reset, then send a sample. Port 587 with TLS works with most providers; port 465 isn't supported. Use an app password if your provider needs one.
+2. **Seerr:** enter its address as Jellyfin reaches it (for example `http://seerr:5055` on the same Docker network) and its API key (Seerr → Settings → General), then press **Save and test**. Below that, choose what people get emails about, and enter the address they open Jellyfin on, so the button in the email opens it.
+3. **Activity:** press **Check now**. The first check only notes what's already available.
+4. **Password Reset and Account Requests** (optional): in each plugin's settings, set **Send emails with** to **Email Hub**.
 
-The **People** tab lists each user and where their address comes from, and lets you leave people out. **Other plugins** has the address for sending through Email Hub and makes a new key.
+Seerr can send its own "Request Available" email (Settings → Notifications → Email). Turn that one off, or people get two.
+
+### The tabs
+
+| Tab | What it's for |
+| --- | --- |
+| Activity | When Seerr was last checked, recent request emails, and **Check now**. |
+| Seerr | The connection to Seerr, which requests to email about, the button in the email, and timing. |
+| People | Where each person's address comes from, and who shouldn't get request emails. |
+| Email | The mail server, the look, the wording of the request email, and a preview. |
+| Other plugins | Who can use the send address, the address itself, and a button to make a new key. |
+| Logs | Everything the plugin did, with filters and search. |
+
+## Request emails
+
+- Every few minutes the plugin reads the request list from Seerr. Nothing is changed in Seerr.
+- The first check only notes what is already available, so nobody is emailed about old requests. After that, each request is emailed once, when it becomes available.
+- **Movies:** when the movie is available.
+- **Shows:** when every requested season is available, or as each one is ready if you turn that on. A season is ready once all its episodes are there.
+- **Single episodes:** never, unless you turn on emails for shows still airing. Those only cover requested seasons with episodes still to air, and only episodes from the last two weeks, so a back catalogue being filled in stays quiet.
+- **Combined:** titles that become ready close together go in one email per person. The plugin waits 30 minutes after the first one by default. Set it to 0 to send at the next check.
+- **The button** opens a recently added list (`/EmailHub/New`) with the newest movies and shows from every library the person can see, or the title itself. Each title in the email also links to its own page.
+- **Wording:** the subject and message can be edited on the Email tab. The ⓘ next to the message lists the placeholders.
+
+### Where addresses come from
+
+For each person the plugin uses the first address it finds:
+
+1. The one saved in the [Password Reset](https://github.com/kylerobi/jellyfin-plugin-password-reset) plugin.
+2. The one given to [Account Requests](https://github.com/kylerobi/jellyfin-plugin-account-requests) at sign-up.
+3. The one on their Seerr account.
+
+Both plugins are optional and only read, and each can be switched off as a source. Nobody is asked for an address. Someone without one gets no email, and is listed as "No address found" on the People tab.
+
+## Sending your own emails
+
+### From a script or another app
+
+Send a `POST` request to `/EmailHub/Send` with the key in the `X-EmailHub-Key` header and a JSON message:
+
+```sh
+curl -X POST http://localhost:8096/EmailHub/Send \
+  -H "X-EmailHub-Key: YOUR-KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"To": "person@example.com", "Subject": "Backup finished", "Html": "<p>The nightly backup finished without errors.</p>"}'
+```
+
+The key is the `SendKey` value in the plugin's settings file, `plugins/configurations/Jellyfin.Plugin.EmailHub.xml` in Jellyfin's data folder. It's made on first start.
+
+**What you can send**
+
+| Field | Needed | What it is |
+| --- | --- | --- |
+| `To` | This or `UserId` | One email address. |
+| `UserId` | This or `To` | A Jellyfin user's id. The email goes to the address found for that person (see [above](#where-addresses-come-from)). |
+| `Subject` | Yes | The subject, as plain text. |
+| `Html` | Yes | The message, as HTML. |
+
+- A piece of HTML, such as `<h1>Hello</h1><p>...</p>`, is placed in your layout, with your logo and colours around it.
+- A complete page, with its own `<html>` tag, is sent exactly as it is.
+- Pictures in the message have to be links to pictures online. Attachments aren't supported.
+- Each request sends one email to one person, and can be up to 2 MB.
+- The **Who gets request emails** list doesn't apply here: it's only for request emails.
+
+**What comes back**
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The mail server accepted the email. |
+| `400` | Something in the message is missing or wrong, there's no address for that user, or the mail server refused it. The answer says which. |
+| `401` | The key is missing or wrong. |
+| `404` | This caller isn't allowed to use the address (see below), or the address was changed. |
+
+**Who can use it**
+
+By default only the server itself can. Change that under **Who can use the send address** on the Other plugins tab:
+
+| Setting | Who can send, with the key |
+| --- | --- |
+| Only this server (localhost) | Programs on the same machine. If Jellyfin runs in Docker, that means inside its own container, for example with `docker exec`. |
+| Devices on the home network | Also other containers and devices with a private address (`10.x.x.x`, `172.16.x.x` to `172.31.x.x`, `192.168.x.x`) that connect to Jellyfin directly. Choose this for scripts on the Docker host. |
+| Anyone with the key | Everyone who can reach Jellyfin, including from the internet if it's public. |
+
+The part of the address after the port can be changed there too. `/EmailHub/Send` then stops answering. **Restore default** puts both settings back.
+
+<p align="center">
+  <img src="docs/screenshots/admin-other-plugins.png" width="800" alt="The Other plugins tab: who can use the send address, the address, Restore default, and Make a new key">
+</p>
+
+### From another Jellyfin plugin
+
+Plugins on the same server don't need the address or the key. They hand over the recipient, subject and message through the static class `Jellyfin.Plugin.EmailHub.HubApi`, found with reflection because plugins can't reference each other's files:
+
+| Member | What it does |
+| --- | --- |
+| `bool IsReady` | Whether Email Hub is running and its mail server is filled in. |
+| `string AccentColor` | The colour for buttons and links, such as `#00a4dc`. |
+| `Task SendAsync(string to, string subject, string html, string serverName, CancellationToken ct)` | Sends the message in the shared look. Fails with a readable reason if it can't be sent. |
+| `Task<string> PreviewAsync(string html, string serverName, CancellationToken ct)` | The finished email as a web page, for a preview. |
+
+[EmailHubBridge.cs](https://github.com/kylerobi/jellyfin-plugin-password-reset/blob/main/Jellyfin.Plugin.PasswordReset/Services/EmailHubBridge.cs) in Password Reset is a complete example. Password Reset and Account Requests go back to their own mail server while Email Hub isn't ready.
+
+## Security and privacy
+
+**Who can do what**
+
+- The settings, logs and every other function are for Jellyfin administrators only. Two addresses answer without a Jellyfin sign-in:
+  - `/EmailHub/Send`, which needs the key and an allowed caller. Everyone else gets "not found", even with the right key, unless you choose **Anyone with the key**.
+  - `/EmailHub/New`, the recently added page. By itself it only shows your server's name and accent colour. The list is loaded with the visitor's own Jellyfin sign-in, so they only see what they already can.
+- Requests that come through a reverse proxy or tunnel count as coming from outside, even if it runs on the same machine. The plugin recognises them by the headers proxies add, such as `X-Forwarded-For`. A proxy that adds none of them looks like a local device, so leave the setting on localhost if yours is set up that way.
+
+**The send key**
+
+- Treat it like a password. Whoever has it, and is allowed to connect, can send any message to any address in your server's name. There's no limit on how many.
+- If it may have leaked, press **Make a new key**. The old one stops working right away.
+- With a plain `http://` address, the key travels unencrypted, so only use that on a network you trust.
+- Other plugins don't need the key, because every Jellyfin plugin runs with full access to the server. Only install plugins you trust.
+
+**What is stored, and where**
+
+- The settings file holds the mail password, the Seerr API key and the send key. They aren't encrypted, but on Linux and macOS only the account Jellyfin runs as can open the file. Administrators can see them through Jellyfin.
+- `EmailHub/state.json` and `EmailHub/log.json`, in Jellyfin's plugin configurations folder, hold titles, subjects, usernames and results, with the same protection. Email addresses and the messages themselves aren't kept in them. The log keeps the newest 1,000 lines and can be cleared on the Logs tab.
+- Jellyfin's own log gets the subject of each email that was sent.
+
+**What leaves your server**
+
+- Emails go to the mail server you enter. With TLS on, the connection has to be encrypted and the server's certificate valid, or nothing is sent.
+- Seerr is only read. Its API key is never passed on if Seerr's address redirects to another host.
+- Posters in request emails are links to The Movie Database (`image.tmdb.org`), so the reader's mail app loads them from there. Your logo or banner travels inside the email. If you enter a web address for the logo instead of uploading one, the server fetches it from there.
+- Titles and usernames are escaped before they go into a request email. The HTML in messages from scripts and plugins is sent as it's given, so escape anything in it that other people typed.
+
+## Troubleshooting
+
+- **Nobody gets an email:** look at the Logs tab first. It shows failures with the mail server's reason, and people without an address.
+- **Nothing happened after the first check:** that's expected. It only notes what's already available. Emails start with the next request that becomes available.
+- **A script gets `404`:** the caller isn't allowed. In Docker, scripts on the host need **Devices on the home network** and the direct address, not the one through your proxy.
+- **"Port 465 isn't supported":** use port 587 with TLS on.
+- **People get two emails:** turn off Seerr's own "Request Available" email.
 
 ## Build
 
