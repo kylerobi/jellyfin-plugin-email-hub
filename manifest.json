@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "New \"Jellyfin plugins only\" option on the Other plugins tab, now the default for new installs: only other plugins on your server can send through Email Hub, and requests from scripts and other apps are refused even with the key. Updating keeps the setting you have, so choose it there if you want it.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-email-hub/releases/download/v1.1.0/email-hub_1.1.0.0.zip",
+        "checksum": "c6c9dd0c889f8c2ffde5e5fddc66a62b",
+        "timestamp": "2026-12-26T11:14:41Z"
+      },
+      {
         "version": "1.0.0.0",
         "changelog": "First production release. One place for your server's email: mail server, look and address lookup. Emails people when something they requested in Seerr is ready to watch, with several titles combined in one email. Password Reset and Account Requests can send through it, and a Logs tab shows what was sent.",
         "targetAbi": "12.0.0.0",
