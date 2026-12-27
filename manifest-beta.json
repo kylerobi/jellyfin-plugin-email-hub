@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.1.0.123",
+        "changelog": "- Security: the Seerr key is no longer sent on when Seerr's address redirects to a different port on the same server.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-email-hub/releases/download/beta-1.1.0.123/email-hub_1.1.0.123.zip",
+        "checksum": "e0f49bd8cfbea78291d10abdb22e9c85",
+        "timestamp": "2026-12-27T10:04:23Z"
+      },
+      {
         "version": "1.0.0.119",
         "changelog": "- Security: new \"Jellyfin plugins only\" option on the Other plugins tab, now the default for new installs. It refuses requests from scripts and other apps, even with the key. Updating keeps the setting you have.",
         "targetAbi": "12.0.0.0",
