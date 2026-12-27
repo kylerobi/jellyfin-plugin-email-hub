@@ -192,7 +192,7 @@ Plugins on the same server don't need the address or the key. They hand over the
 **What leaves your server**
 
 - Emails go to the mail server you enter. With TLS on, the connection has to be encrypted and the server's certificate valid, or nothing is sent.
-- Seerr is only read. Its API key is never passed on if Seerr's address redirects to another host.
+- Seerr is only read. Its API key is never passed on if Seerr's address redirects to another host or port.
 - Posters in request emails are links to The Movie Database (`image.tmdb.org`), so the reader's mail app loads them from there. Your logo or banner travels inside the email. If you enter a web address for the logo instead of uploading one, the server fetches it from there.
 - Titles and usernames are escaped before they go into a request email. The HTML in messages from scripts and plugins is sent as it's given, so escape anything in it that other people typed.
 

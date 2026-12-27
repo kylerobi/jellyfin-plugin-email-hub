@@ -3,7 +3,7 @@ using System.Net;
 namespace Jellyfin.Plugin.EmailHub.Services;
 
 /// <summary>
-/// Follows a redirect only while it stays on the same host (such as http to https). HttpClient would otherwise send the
+/// Follows a redirect only while it stays on the same address, or goes from http to https on the same host. HttpClient would otherwise send the
 /// Seerr API key along to whatever address a redirect names.
 /// </summary>
 public class SameHostRedirects : DelegatingHandler
@@ -19,7 +19,7 @@ public class SameHostRedirects : DelegatingHandler
             var from = request.RequestUri!;
             var to = new Uri(from, location);
             var sameHost = string.Equals(to.Host, from.Host, StringComparison.OrdinalIgnoreCase)
-                && (to.Scheme == Uri.UriSchemeHttps || to.Scheme == from.Scheme);
+                && (to.Scheme == from.Scheme ? to.Port == from.Port : to.Scheme == Uri.UriSchemeHttps);
             if (!sameHost)
             {
                 response.Dispose();
