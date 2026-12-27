@@ -11,7 +11,7 @@ A Jellyfin plugin that is one place for your server's email: the mail server, th
 
 Requires **Jellyfin 12** and an SMTP mail server. No other plugins are needed. Seerr is only needed for the request emails.
 
-[Screenshots](#screenshots) · [Install](#install) · [Set up](#set-up) · [Request emails](#request-emails) · [Sending your own emails](#sending-your-own-emails) · [Security and privacy](#security-and-privacy) · [Troubleshooting](#troubleshooting)
+[Screenshots](#screenshots) · [Install](#install) · [Set up](#set-up) · [Request emails](#request-emails) · [Sending your own emails](#sending-your-own-emails) · [Compatibility](#compatibility) · [Security and privacy](#security-and-privacy) · [Troubleshooting](#troubleshooting)
 
 ## Screenshots
 
@@ -159,6 +159,13 @@ Plugins on the same server don't need the address or the key. They hand over the
 | `Task<string> PreviewAsync(string html, string serverName, CancellationToken ct)` | The finished email as a web page, for a preview. |
 
 [EmailHubBridge.cs](https://github.com/kylerobi/jellyfin-plugin-password-reset/blob/main/Jellyfin.Plugin.PasswordReset/Services/EmailHubBridge.cs) in Password Reset is a complete example. Password Reset and Account Requests go back to their own mail server while Email Hub isn't ready.
+
+## Compatibility
+
+- **Required:** Jellyfin 12 or newer and an SMTP mail server (port 587 with STARTTLS, or your provider's TLS setting).
+- **Needed only for request emails:** a [Seerr](https://github.com/seerr-team/seerr) or Jellyseerr server. Turn off Seerr's own "Request Available" email, or people get two.
+- **Optional plugins:** [Password Reset](https://github.com/kylerobi/jellyfin-plugin-password-reset) and [Account Requests](https://github.com/kylerobi/jellyfin-plugin-account-requests) (they can send through Email Hub, and their addresses are used as a source; each needs a version with the "Send emails with: Email Hub" setting), and any other Jellyfin plugin that calls Email Hub to send.
+- **Tested with:** Jellyfin 12.4 in Docker, with Password Reset and Account Requests sending through it, and a stand-in Seerr for the request emails. Request emails were tested against a stand-in Seerr rather than a live one. Not tested: Jellyseerr.
 
 ## Security and privacy
 
