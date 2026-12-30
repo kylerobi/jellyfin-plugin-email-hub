@@ -4,7 +4,7 @@ A Jellyfin plugin that is one place for your server's email: the mail server, th
 
 - **Request emails:** people get an email when something they requested in [Seerr](https://github.com/seerr-team/seerr) (or Jellyseerr) is ready to watch.
 - **Shared by other plugins:** [Password Reset](https://github.com/kylerobi/jellyfin-plugin-password-reset) and [Account Requests](https://github.com/kylerobi/jellyfin-plugin-account-requests) can send through it, so the mail server and look are set up once.
-- **Your own scripts, if you allow it:** send an email with one web request, for example when a backup finishes. Off by default.
+- **Other apps and scripts, if you allow it:** send an email with one web request and a key, for example when a backup finishes. By default only Jellyfin plugins can send. As options, you can also allow programs on the same server (localhost), or further, devices on your home network (LAN).
 - **One look:** your logo or banner and colours on every email, with a live preview.
 - **Finds addresses by itself:** Jellyfin has no email field, so it uses the address held by Password Reset, Account Requests or Seerr.
 - **Logs:** what was sent, what is waiting and what failed, without anyone's address in it.
