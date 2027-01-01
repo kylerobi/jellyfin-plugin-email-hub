@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.2.0.0",
+        "changelog": "New: when someone replies to an issue in Seerr, the person who reported it can get the reply by email. Turn it on under Issue replies on the Seerr tab; it is off until you do. The message can be edited on the Email tab. Check now no longer sends request emails while those are turned off.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-email-hub/releases/download/v1.2.0/email-hub_1.2.0.0.zip",
+        "checksum": "3c89b963be0163cb3b6a5217192ecd3b",
+        "timestamp": "2027-01-01T01:04:14Z"
+      },
+      {
         "version": "1.1.2.0",
         "changelog": "The settings page offers to install the Tabs and Menus plugin when it is missing, or to replace Custom Tabs with it and keep your tabs and settings. This plugin works without it too.",
         "targetAbi": "12.0.0.0",
