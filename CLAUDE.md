@@ -1,6 +1,6 @@
 # Working on this repository
 
-Jellyfin plugin (C#, `Jellyfin.Plugin.EmailHub/`) that is the server's shared email service (SMTP, look, address lookup, `POST /EmailHub/Send` for other plugins) and emails people when media they requested in Seerr becomes available. Targets **Jellyfin 12 / .NET 10 only**. See README.md for setup and behaviour.
+Jellyfin plugin (C#, `Jellyfin.Plugin.EmailHub/`) that is the server's shared email service (SMTP, look, address lookup, `POST /EmailHub/Send` for other plugins) and emails people when media they requested in Seerr becomes available or someone replies to an issue they reported there. Targets **Jellyfin 12 / .NET 10 only**. See README.md for setup and behaviour.
 
 ## Test builds before pull requests
 
@@ -40,13 +40,14 @@ To install a test build by hand:
 
 ## Testing
 
-- Everything can be tested in Docker: `jellyfin/jellyfin:latest` (12.x) with the DLL in `/config/plugins/EmailHub_<v>/`, `axllent/mailpit` as the SMTP server (port 1025, no TLS), and a small fake Seerr (a script answering `/api/v1/auth/me`, `/settings/about`, `/request`, `/movie/<id>`, `/tv/<id>` with the `X-Api-Key` header). Change what the fake returns between checks to move requests from processing to available.
+- Everything can be tested in Docker: `jellyfin/jellyfin:latest` (12.x) with the DLL in `/config/plugins/EmailHub_<v>/`, `axllent/mailpit` as the SMTP server (port 1025, no TLS), and a small fake Seerr (a script answering `/api/v1/auth/me`, `/settings/about`, `/request`, `/movie/<id>`, `/tv/<id>` with the `X-Api-Key` header). `seerr/seerr` itself also runs (config folder owned by uid 1000); where TMDB is blocked, put a small proxy in front that answers only `/movie/<id>` and `/tv/<id>`, and add rows to its `media` table. Change what the fake returns between checks to move requests from processing to available.
 - Finish the startup wizard with `POST /Startup/Configuration`, `/Startup/User`, `/Startup/Complete`. Jellyfin 12 API calls need `Authorization: MediaBrowser Client=..., Token="..."` (X-Emby-Token returns 401). Save settings with `POST /Plugins/<guid>/Configuration`, then use `POST /EmailHub/Check` instead of waiting for the timer.
 - The admin page lives inside the Jellyfin dashboard: `/web/#/configurationpage?name=Email%20Hub` (Playwright after signing in at `/web/#/login`).
 
 ## How it works
 
 - `Notifier` (a hosted service) lists Seerr's requests every few minutes. The first check only records what is already available (`state.json` baseline) so nobody is emailed about old requests. After that each request is emailed once: movies when `media.status` is 5; shows when every requested season is available (or each one, if `NotifyPartialShows`). Seerr marks a season available only when all its episodes are there. Ready requests are held as `queued` for `CombineMinutes` from the first one, then sent as one email per person; a custom message without `{items}` is sent per title.
+- `IssueNotifier` (called by `Notifier`, setting `NotifyIssueReplies`, off by default) emails replies to Seerr issues. Seerr's issue list has comment numbers but not their authors, so `state.json` keeps the newest number seen and the replies still to send, and only issues with new ones are read one by one. Turning it on, another Seerr address or Start over notes what's there without emailing. Never log what people wrote.
 - `Web/new.html` is the recently added page (`GET /EmailHub/New`, anonymous): it only holds markup, and reads `/Items/Latest` with the token the web client keeps in `localStorage.jellyfin_credentials`.
 - Addresses come from `EmailLookup`, which only reads other plugins' files: `PasswordReset/users.json`, `AccountRequests/requests.json` (Approved), then the Seerr requester's email. Without a request (`/EmailHub/Send` with a `UserId`, the People tab) the last step is `SeerrAddresses`, the Seerr user list held in memory for 5 minutes; use `FindAsync` there so it's fresh. Keep those file formats in step with the two plugins.
 - `Mailer` and `EmailLook` started as copies of Password Reset's, so the emails share the look of Account Requests' emails. Email Hub also has its own logo and banner uploads.

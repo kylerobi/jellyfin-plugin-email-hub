@@ -19,6 +19,7 @@ namespace Jellyfin.Plugin.EmailHub.Api;
 public class EmailHubController : ControllerBase
 {
     private readonly Notifier _notifier;
+    private readonly IssueNotifier _issues;
     private readonly SeerrClient _seerr;
     private readonly Mailer _mailer;
     private readonly StateStore _state;
@@ -28,9 +29,10 @@ public class EmailHubController : ControllerBase
     private readonly IUserManager _users;
     private readonly string _configurationsPath;
 
-    public EmailHubController(Notifier notifier, SeerrClient seerr, Mailer mailer, StateStore state, LogStore log, EmailLookup lookup, SeerrAddresses seerrAddresses, IUserManager users, IApplicationPaths paths)
+    public EmailHubController(Notifier notifier, IssueNotifier issues, SeerrClient seerr, Mailer mailer, StateStore state, LogStore log, EmailLookup lookup, SeerrAddresses seerrAddresses, IUserManager users, IApplicationPaths paths)
     {
         _notifier = notifier;
+        _issues = issues;
         _seerr = seerr;
         _mailer = mailer;
         _state = state;
@@ -49,10 +51,20 @@ public class EmailHubController : ControllerBase
 
         /// <summary>Send the version with several titles in it.</summary>
         public bool Several { get; set; }
+
+        /// <summary>Send the email about a reply to an issue instead.</summary>
+        public bool Issue { get; set; }
     }
 
     public class PreviewBody
     {
+        /// <summary>Show the email about a reply to an issue instead.</summary>
+        public bool Issue { get; set; }
+
+        public string? IssueSubject { get; set; }
+
+        public string? IssueBody { get; set; }
+
         public bool Several { get; set; }
 
         public string? ButtonOpens { get; set; }
@@ -189,6 +201,15 @@ public class EmailHubController : ControllerBase
         return items;
     }
 
+    private (string Subject, string Body) SampleIssue(PluginConfiguration c, bool preview)
+    {
+        var media = Sample with { IsMovie = false, TmdbId = 1396, UserName = "alex" };
+        var replies = new List<SeerrComment> { new(2, 2, "Sam", "Thanks for letting me know. I've replaced the subtitles, so they should line up now.\nTell me if they're still off.") };
+        var issue = new SeerrIssue(1, 3, false, 1, 2, 1, media, [new(1, 1, "alex", "The subtitles are about two seconds late."), .. replies]);
+        var info = new MediaInfo("Breaking Bad", "2008", preview ? PreviewInfo.PosterUrl : null, new Dictionary<int, int>());
+        return _issues.Render(c, issue, replies, info, "https://seerr.example.com");
+    }
+
     /// <summary>The recently added page the emails link to. The list itself is read by the browser with the person's own sign-in.</summary>
     [HttpGet("New")]
     [AllowAnonymous]
@@ -287,7 +308,7 @@ public class EmailHubController : ControllerBase
             return BadRequest(new { error = "Fill in the Seerr address and key and the email settings first." });
         }
 
-        var first = _state.BaselineUtc is null;
+        var first = c.Enabled && _state.BaselineUtc is null;
         var r = await _notifier.CheckAsync(ct).ConfigureAwait(false);
         if (r.Error is not null)
         {
@@ -297,7 +318,7 @@ public class EmailHubController : ControllerBase
         return Ok(new
         {
             message = first
-                ? "First check done. Requests that are already available were noted and won't be emailed about; later ones will."
+                ? "First check done. Requests that are already available were noted and won't be emailed about; later ones will." + (r.Sent > 0 ? $" {r.Sent} about issues {(r.Sent == 1 ? "was" : "were")} sent." : string.Empty)
                 : $"Checked. {r.Sent} email{(r.Sent == 1 ? " was" : "s were")} sent." + (r.Waiting > 0 ? $" {r.Waiting} title{(r.Waiting == 1 ? " is" : "s are")} waiting to be combined." : string.Empty)
         });
     }
@@ -321,7 +342,7 @@ public class EmailHubController : ControllerBase
 
         try
         {
-            var (subject, html) = _notifier.Render(Config, SampleItems(body.Several, false), "alex");
+            var (subject, html) = body.Issue ? SampleIssue(Config, false) : _notifier.Render(Config, SampleItems(body.Several, false), "alex");
             await HubApi.SendLoggedAsync(_mailer, _log, "Test from the settings page", body.To.Trim(), "Test: " + subject, html, _notifier.ServerName, ct).ConfigureAwait(false);
             return Ok(new { message = "Sent. Check that inbox (and its spam folder)." });
         }
@@ -331,7 +352,7 @@ public class EmailHubController : ControllerBase
         }
     }
 
-    /// <summary>The request email with sample details, using the settings on the page (saved or not).</summary>
+    /// <summary>The request or issue email with sample details, using the settings on the page (saved or not).</summary>
     [HttpPost("Email/Preview")]
     public async Task<IActionResult> Preview([FromBody] PreviewBody body, CancellationToken ct)
     {
@@ -339,6 +360,8 @@ public class EmailHubController : ControllerBase
         {
             Subject = string.IsNullOrWhiteSpace(body.Subject) ? PluginConfiguration.DefaultSubject : body.Subject,
             Body = body.Body ?? string.Empty,
+            IssueSubject = body.IssueSubject ?? string.Empty,
+            IssueBody = body.IssueBody ?? string.Empty,
             PublicUrl = body.PublicUrl ?? string.Empty,
             ButtonOpens = body.ButtonOpens ?? string.Empty,
             SeerrUrl = Config.SeerrUrl,
@@ -348,7 +371,7 @@ public class EmailHubController : ControllerBase
             EmailHeaderColor = body.EmailHeaderColor ?? string.Empty,
             EmailLogoUrl = body.EmailLogoUrl ?? string.Empty
         };
-        var (subject, html) = _notifier.Render(c, SampleItems(body.Several, true), "alex");
+        var (subject, html) = body.Issue ? SampleIssue(c, true) : _notifier.Render(c, SampleItems(body.Several, true), "alex");
         EmailImage? Picture(string kind, string? data) => data is null ? EmailLook.Saved(_configurationsPath, kind) : EmailImage.FromDataUrl(data);
         var look = c.EmailUseAccountRequestsLook ? null : EmailLook.Own(c, Picture("logo", body.Logo), Picture("banner", body.Banner));
         return Ok(new { subject, html = await _mailer.PreviewAsync(c, look, html, _notifier.ServerName, ct).ConfigureAwait(false) });
@@ -388,7 +411,7 @@ public class EmailHubController : ControllerBase
     }
 
     [HttpGet("Email/Default")]
-    public IActionResult Default() => Ok(new { subject = PluginConfiguration.DefaultSubject, body = PluginConfiguration.DefaultBody });
+    public IActionResult Default() => Ok(new { subject = PluginConfiguration.DefaultSubject, body = PluginConfiguration.DefaultBody, issueSubject = PluginConfiguration.DefaultIssueSubject, issueBody = PluginConfiguration.DefaultIssueBody });
 
     /// <summary>The mail server, Seerr and look settings saved in Account Requests or Password Reset, to copy into this plugin.</summary>
     [HttpGet("Import/{plugin}")]

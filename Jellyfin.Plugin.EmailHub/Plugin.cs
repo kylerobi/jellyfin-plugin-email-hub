@@ -7,7 +7,7 @@ using MediaBrowser.Model.Serialization;
 
 namespace Jellyfin.Plugin.EmailHub;
 
-/// <summary>Emails people when media they requested in Seerr becomes available on the server.</summary>
+/// <summary>The server's shared email, with emails about Seerr requests and issues.</summary>
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
     public const string PluginGuid = "e78845b2-a6c7-4435-8fee-010c030069be";
@@ -37,7 +37,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override string Name => "Email Hub";
 
-    public override string Description => "One place for the server's email: SMTP settings, look and address lookup. First feature: emails people when media they requested in Seerr is ready.";
+    public override string Description => "One place for the server's email: SMTP settings, look and address lookup. Emails people when something they requested in Seerr is ready to watch, or when someone replies to an issue they reported there. Other Jellyfin plugins can send through it.";
 
     public override Guid Id => Guid.Parse(PluginGuid);
 
