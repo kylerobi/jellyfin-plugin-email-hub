@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.3.0.0",
+        "changelog": "New emails, off until you turn them on: when an administrator declines a request (with a note you write), and when a reported issue is marked as resolved or opened again. Requests declined by the Seerr Request Rules plugin are left out, because that plugin has its own email. Every email about Seerr now has its own switch on the Seerr tab, with its options, wording and preview right below it. What becomes ready while the request emails are off is no longer emailed when you turn them back on.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/kylerobi/jellyfin-plugin-email-hub/releases/download/v1.3.0/email-hub_1.3.0.0.zip",
+        "checksum": "8f80f27b00f686548352f4cbff7f8241",
+        "timestamp": "2027-01-01T17:13:45Z"
+      },
+      {
         "version": "1.2.0.0",
         "changelog": "New: when someone replies to an issue in Seerr, the person who reported it can get the reply by email. Turn it on under Issue replies on the Seerr tab; it is off until you do. The message can be edited on the Email tab. Check now no longer sends request emails while those are turned off.",
         "targetAbi": "12.0.0.0",
