@@ -42,6 +42,21 @@ public class Entry
     public bool Done => Status is "sent" or "baseline" or "skipped" or "failed";
 }
 
+/// <summary>A comment on an issue that someone may still have to be emailed about.</summary>
+public class IssueReply
+{
+    public int CommentId { get; set; }
+
+    public int IssueId { get; set; }
+
+    public DateTime FoundUtc { get; set; } = DateTime.UtcNow;
+
+    public int Attempts { get; set; }
+
+    /// <summary>The log already says there's no address for this person.</summary>
+    public bool NoEmail { get; set; }
+}
+
 public class StateData
 {
     public DateTime? BaselineUtc { get; set; }
@@ -50,6 +65,14 @@ public class StateData
     public DateTime? EpisodesSinceUtc { get; set; }
 
     public List<Entry> Entries { get; set; } = new();
+
+    /// <summary>The newest issue comment that was looked at. Null until issue emails are turned on and the first check is done.</summary>
+    public int? IssueCommentSeen { get; set; }
+
+    /// <summary>The Seerr that number belongs to. Another Seerr starts over.</summary>
+    public string? IssueSeerr { get; set; }
+
+    public List<IssueReply> IssueReplies { get; set; } = new();
 }
 
 /// <summary>Keeps which requests were handled in state.json in the plugin's data folder.</summary>
@@ -125,6 +148,82 @@ public class StateStore
                 _data.BaselineUtc = DateTime.UtcNow;
             }
 
+            Save();
+        }
+    }
+
+    public int? IssueCommentSeen(string seerr)
+    {
+        lock (_lock)
+        {
+            return _data.IssueSeerr == seerr ? _data.IssueCommentSeen : null;
+        }
+    }
+
+    /// <summary>Remembers which issue comments are already there, so only later ones are emailed.</summary>
+    public void StartIssues(string seerr, int newest)
+    {
+        lock (_lock)
+        {
+            _data.IssueSeerr = seerr;
+            _data.IssueCommentSeen = newest;
+            _data.IssueReplies.Clear();
+            Save();
+        }
+    }
+
+    /// <summary>Issue emails are off: replies written meanwhile aren't emailed when they're turned on again.</summary>
+    public void StopIssues()
+    {
+        lock (_lock)
+        {
+            if (_data.IssueCommentSeen is not null)
+            {
+                _data.IssueCommentSeen = null;
+                _data.IssueReplies.Clear();
+                Save();
+            }
+        }
+    }
+
+    public void AddIssueReplies(IEnumerable<IssueReply> replies, int newest)
+    {
+        lock (_lock)
+        {
+            if (newest != _data.IssueCommentSeen)
+            {
+                _data.IssueReplies.AddRange(replies);
+                _data.IssueCommentSeen = newest;
+                Save();
+            }
+        }
+    }
+
+    public List<IssueReply> IssueReplies()
+    {
+        lock (_lock)
+        {
+            return _data.IssueReplies.ToList();
+        }
+    }
+
+    public void RemoveIssueReplies(List<IssueReply> replies)
+    {
+        lock (_lock)
+        {
+            if (replies.Count > 0)
+            {
+                _data.IssueReplies.RemoveAll(replies.Contains);
+                Save();
+            }
+        }
+    }
+
+    /// <summary>Keeps what changed in the replies from <see cref="IssueReplies"/>.</summary>
+    public void SaveIssueReplies()
+    {
+        lock (_lock)
+        {
             Save();
         }
     }

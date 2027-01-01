@@ -35,10 +35,11 @@ public class Notifier : BackgroundService
     private readonly LogStore _log;
     private readonly IServerApplicationHost _server;
     private readonly ILibraryManager _library;
+    private readonly IssueNotifier _issues;
     private readonly ILogger<Notifier> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public Notifier(SeerrClient seerr, Mailer mailer, EmailLookup lookup, StateStore state, LogStore log, IServerApplicationHost server, ILibraryManager library, ILogger<Notifier> logger)
+    public Notifier(SeerrClient seerr, Mailer mailer, EmailLookup lookup, StateStore state, LogStore log, IServerApplicationHost server, ILibraryManager library, IssueNotifier issues, ILogger<Notifier> logger)
     {
         _seerr = seerr;
         _mailer = mailer;
@@ -48,6 +49,7 @@ public class Notifier : BackgroundService
         HubApi.Log = log;
         _server = server;
         _library = library;
+        _issues = issues;
         _logger = logger;
     }
 
@@ -61,12 +63,17 @@ public class Notifier : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (Plugin.Instance is { } plugin)
+        {
+            plugin.ConfigurationChanged += (_, _) => _ = Task.Run(() => OnSettingsSavedAsync(stoppingToken), stoppingToken);
+        }
+
         // Let Jellyfin finish starting first.
         await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken).ConfigureAwait(false);
         while (!stoppingToken.IsCancellationRequested)
         {
             var c = Plugin.Instance?.Configuration;
-            if (c is { Enabled: true } && SeerrClient.HasCredentials(c) && Mailer.IsConfigured(c))
+            if (c is not null && (c.Enabled || c.NotifyIssueReplies) && SeerrClient.HasCredentials(c) && Mailer.IsConfigured(c))
             {
                 await CheckAsync(stoppingToken).ConfigureAwait(false);
             }
@@ -75,7 +82,42 @@ public class Notifier : BackgroundService
         }
     }
 
-    /// <summary>One pass over Seerr's requests. Safe to call from the settings page while the timer runs.</summary>
+    /// <summary>
+    /// Notes the issue replies that are there as soon as issue emails are turned on. Waiting for the next check would
+    /// silently skip a reply written in the minutes before it.
+    /// </summary>
+    private async Task OnSettingsSavedAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var c = Plugin.Instance!.Configuration;
+                if (!c.NotifyIssueReplies)
+                {
+                    _state.StopIssues();
+                }
+                else if (_issues.NeedsFirstCheck(c) && SeerrClient.HasCredentials(c) && Mailer.IsConfigured(c))
+                {
+                    await _issues.CheckAsync(c, ct).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning("Email Hub couldn't read Seerr's issues yet: {Message}", ex.Message);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>One pass over Seerr's issues and requests, whichever are turned on. Safe to call from the settings page while the timer runs.</summary>
     public async Task<CheckResult> CheckAsync(CancellationToken ct)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
@@ -83,38 +125,51 @@ public class Notifier : BackgroundService
         {
             var c = Plugin.Instance!.Configuration;
             var sent = 0;
+            string? problem = null;
             try
             {
-                var requests = await _seerr.GetRequestsAsync(c, ct).ConfigureAwait(false);
-                if (_state.BaselineUtc is null)
+                if (c.NotifyIssueReplies)
                 {
-                    await BaselineAsync(c, requests, ct).ConfigureAwait(false);
+                    sent = await _issues.CheckAsync(c, ct).ConfigureAwait(false);
                 }
                 else
                 {
-                    sent = await NotifyAsync(c, requests, ct).ConfigureAwait(false);
+                    _state.StopIssues();
                 }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                // Requests are still checked.
+                problem = Problem(ex);
+            }
 
-                await AddTitlesAsync(c, requests, ct).ConfigureAwait(false);
-                if (LastError is not null)
+            try
+            {
+                if (c.Enabled)
                 {
-                    _log.Add(new LogLine { Kind = "info", What = "Checks are working again" });
+                    sent = await CheckRequestsAsync(c, sent, ct).ConfigureAwait(false);
                 }
-
-                LastError = null;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 // Anything that got past here would end the timer, and .NET then shuts the whole server down.
-                var problem = ex is HttpRequestException or TaskCanceledException ? "Couldn't reach Seerr: " + ex.Message : ex.Message;
-                if (problem != LastError)
-                {
-                    // Once, not at every check while it lasts.
-                    _log.Add(new LogLine { Kind = "failed", What = "Check of Seerr", Detail = problem });
-                }
+                problem = Problem(ex);
+            }
 
-                LastError = problem;
-                _logger.LogWarning("Email Hub check failed: {Message}", LastError);
+            // Once, not at every check while it lasts.
+            if (problem is null && LastError is not null)
+            {
+                _log.Add(new LogLine { Kind = "info", What = "Checks are working again" });
+            }
+            else if (problem is not null && problem != LastError)
+            {
+                _log.Add(new LogLine { Kind = "failed", What = "Check of Seerr", Detail = problem });
+            }
+
+            LastError = problem;
+            if (problem is not null)
+            {
+                _logger.LogWarning("Email Hub check failed: {Message}", problem);
             }
 
             LastCheckUtc = DateTime.UtcNow;
@@ -124,6 +179,26 @@ public class Notifier : BackgroundService
         {
             _gate.Release();
         }
+    }
+
+    private static string Problem(Exception ex) =>
+        ex is HttpRequestException or TaskCanceledException ? "Couldn't reach Seerr: " + ex.Message : ex.Message;
+
+    /// <summary><paramref name="sent"/> is how many emails this check already sent. Returns the new number.</summary>
+    private async Task<int> CheckRequestsAsync(PluginConfiguration c, int sent, CancellationToken ct)
+    {
+        var requests = await _seerr.GetRequestsAsync(c, ct).ConfigureAwait(false);
+        if (_state.BaselineUtc is null)
+        {
+            await BaselineAsync(c, requests, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            sent = await NotifyAsync(c, requests, sent, ct).ConfigureAwait(false);
+        }
+
+        await AddTitlesAsync(c, requests, ct).ConfigureAwait(false);
+        return sent;
     }
 
     /// <summary>Fills in titles for log lines that only have a request number, a few at each check.</summary>
@@ -182,7 +257,7 @@ public class Notifier : BackgroundService
         _logger.LogInformation("Email Hub: {Count} requests were already available and won't be emailed about", entries.Count(e => e.Status == "baseline"));
     }
 
-    private async Task<int> NotifyAsync(PluginConfiguration c, List<SeerrRequest> requests, CancellationToken ct)
+    private async Task<int> NotifyAsync(PluginConfiguration c, List<SeerrRequest> requests, int sent, CancellationToken ct)
     {
         var episodesSince = _state.EpisodesSince(c.NotifyEpisodes);
         var pending = new List<Pending>();
@@ -200,7 +275,6 @@ public class Notifier : BackgroundService
             .GroupBy(p => (Email: p.Email.ToLowerInvariant(), User: p.Entry.User, Single: combine ? 0 : p.Entry.RequestId))
             .OrderBy(g => g.Min(p => p.Entry.ReadyUtc));
         var due = DateTime.UtcNow.AddMinutes(-Math.Clamp(c.CombineMinutes, 0, 1440));
-        var sent = 0;
         foreach (var group in groups)
         {
             var items = group.OrderBy(p => p.Entry.ReadyUtc).ToList();
@@ -505,7 +579,7 @@ public class Notifier : BackgroundService
         return string.Join(" · ", details);
     }
 
-    private static string PosterCell(MediaInfo info, string? link)
+    internal static string PosterCell(MediaInfo info, string? link)
     {
         if (info.PosterUrl is null)
         {

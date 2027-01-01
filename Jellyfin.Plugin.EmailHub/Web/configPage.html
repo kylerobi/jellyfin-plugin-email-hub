@@ -227,7 +227,7 @@
                         <button is="emby-button" type="button" id="CheckBtn" class="raised emby-button"><span>Check now</span></button>
                         <button is="emby-button" type="button" id="ResetBtn" class="raised emby-button"><span>Start over</span></button>
                     </div>
-                    <div class="fieldDescription">Start over forgets which requests were handled. The next check only notes what's available then, without emailing anyone.</div>
+                    <div class="fieldDescription">Start over forgets which requests and issue replies were handled. The next check only notes what's there then, without emailing anyone.</div>
                     <div class="eh-msg" id="CheckMsg"></div>
                 </section>
                 <section class="eh-card">
@@ -272,7 +272,7 @@
             <div class="eh-tab" data-tab="seerr">
                 <section class="eh-card">
                     <h2>Seerr connection</h2>
-                    <p class="eh-lead">Works with Seerr and Jellyseerr. Requests are only read; nothing is changed in Seerr.</p>
+                    <p class="eh-lead">Works with Seerr and Jellyseerr. Requests and issues are only read; nothing is changed in Seerr.</p>
                     <div class="eh-grid">
                     <div class="inputContainer"><input is="emby-input" type="text" data-key="SeerrUrl" placeholder="http://seerr:5055" label="Seerr address" /><div class="fieldDescription">As this server reaches it.</div><div class="eh-more">Use an address this Jellyfin server can reach. If both run in Docker on the same network, use the container name and port (e.g. http://seerr:5055).</div></div>
                     <div class="inputContainer"><input is="emby-input" type="password" data-key="SeerrApiKey" autocomplete="off" label="API key" /><div class="fieldDescription">In Seerr: Settings → General.</div></div>
@@ -306,7 +306,16 @@
                     </div>
                 </section>
                 <section class="eh-card">
-                    <h2>Button in the email</h2>
+                    <h2>Issue replies</h2>
+                    <p class="eh-lead">When someone reports a problem with a title in Seerr and gets an answer there, they get the reply by email.</p>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyIssueReplies" /><span>Email people when someone replies to their issue</span></label>
+                        <div class="fieldDescription">Sent at the next check of Seerr. Replies written before you turn this on aren't emailed, and nobody is emailed about their own.</div>
+                        <div class="eh-more">Seerr can send its own "Issue Comment" email too. Turn that one off in Seerr (Settings → Notifications → Email) so people don't get two.<br><br>The button opens the issue in Seerr, using the Application URL from Seerr's own settings (Settings → General). If that's blank, it opens the title in Jellyfin.</div>
+                    </div>
+                </section>
+                <section class="eh-card">
+                    <h2>Button in the request email</h2>
                     <div class="inputContainer"><input is="emby-input" type="text" data-key="PublicUrl" placeholder="https://jellyfin.example.com" label="Public Jellyfin address" /><div class="fieldDescription">The address people open Jellyfin on.</div><div class="eh-more">For example https://jellyfin.example.com, with your base URL on the end if you use one (https://example.com/jellyfin). If you leave it blank, the button opens the title in Seerr instead.</div></div>
                     <div class="inputContainer">
                         <label class="inputLabel" for="ButtonOpens">The button opens</label>
@@ -349,8 +358,8 @@
                     </div></div>
                 </section>
                 <section class="eh-card">
-                    <h2>Who gets request emails</h2>
-                    <p class="eh-lead">Untick anyone who shouldn't get them.</p>
+                    <h2>Who gets these emails</h2>
+                    <p class="eh-lead">Emails about requests and issue replies. Untick anyone who shouldn't get them.</p>
                     <div class="eh-msg" id="UsersMsg"></div>
                     <table class="eh-users" id="PeopleTable">
                         <thead><tr><th>Send</th><th>User</th><th>Address from</th></tr></thead>
@@ -434,11 +443,23 @@
                     </details>
                 </section>
                 <section class="eh-card">
+                    <h2>Issue reply message</h2>
+                    <p class="eh-lead">What people get when someone replies to an issue they reported.</p>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="IssueSubject"  label="Subject" /></div>
+                    <details class="eh-fold">
+                        <summary>Edit the message</summary>
+                        <div class="inputContainer"><label class="inputLabel">Message (HTML)</label><textarea class="eh-code" data-key="IssueBody" rows="12" spellcheck="false"></textarea>
+                        <div class="fieldDescription">Placeholders like {issue} and {replies} are filled in.</div>
+                        <div class="eh-more">{issue}: a card with the title, its poster and what the person reported. {replies}: the new replies, with who wrote them. {count}: how many. {username}: the person who reported it. {heading}, {intro}: wording that fits one or several replies. {title}, {year}: the title. {issueType}: "Subtitle issue", "Audio issue", "Video issue" or "Issue". {details}: season, episode, and "Resolved" if it is. {status}: "open" or "resolved". {statusText}: a sentence if it's resolved, otherwise nothing. {buttonUrl}, {buttonText}: the button. {serverName}: your server's name. {accentColor}: the accent colour.</div></div>
+                        <button is="emby-button" type="button" id="DefaultIssueBtn" class="raised emby-button"><span>Use the default email</span></button>
+                    </details>
+                </section>
+                <section class="eh-card">
                     <h2>Preview</h2>
                     <p class="eh-lead">Updates as you edit, before you save.</p>
                     <div class="inputContainer">
-                        <label class="inputLabel" for="PreviewSeveral">Show an email with</label>
-                        <select class="eh-select" id="PreviewSeveral"><option value="">One title</option><option value="1">Several titles</option></select>
+                        <label class="inputLabel" for="PreviewSeveral">Show</label>
+                        <select class="eh-select" id="PreviewSeveral"><option value="">Request ready, one title</option><option value="1">Request ready, several titles</option><option value="issue">Issue reply</option></select>
                     </div>
                     <div class="eh-mail">
                         <div class="eh-mail-subject" id="PreviewSubject"></div>
@@ -767,7 +788,7 @@
             function showSetup() {
                 var todo = [];
                 if (!config.SmtpHost || !config.SmtpFromAddress) todo.push(['email', 'Add your mail server', 'so emails can be sent']);
-                if (!config.SeerrUrl || !config.SeerrApiKey) todo.push(['seerr', 'Connect Seerr', 'so the plugin can see requests']);
+                if (!config.SeerrUrl || !config.SeerrApiKey) todo.push(['seerr', 'Connect Seerr', 'so the plugin can see requests and issues']);
                 if (!config.PublicUrl) todo.push(['seerr', 'Set the public Jellyfin address', 'so Watch now opens Jellyfin']);
                 $('SetupList').innerHTML = todo.map(function (t) { return '<li><button type="button" data-go="' + t[0] + '">' + t[1] + '</button> ' + t[2] + '.</li>'; }).join('');
                 $('Setup').hidden = !todo.length;
@@ -831,7 +852,10 @@
                 var c = Object.assign({}, config), mine = ++previewCount;
                 collect(c);
                 api('POST', 'EmailHub/Email/Preview', {
-                    Several: !!$('PreviewSeveral').value,
+                    Several: $('PreviewSeveral').value === '1',
+                    Issue: $('PreviewSeveral').value === 'issue',
+                    IssueSubject: c.IssueSubject,
+                    IssueBody: c.IssueBody,
                     ButtonOpens: c.ButtonOpens,
                     EmailStyled: c.EmailStyled,
                     EmailUseAccountRequestsLook: c.EmailUseAccountRequestsLook,
@@ -865,19 +889,26 @@
                 $('EmailHubForm').addEventListener(n, function (e) {
                     showWhen();
                     showColours();
+                    // Show the message that's being edited.
+                    var key = e.target.getAttribute('data-key') || '';
+                    if (/^Issue(Subject|Body)$/.test(key)) $('PreviewSeveral').value = 'issue';
+                    else if (/^(Subject|Body)$/.test(key) && $('PreviewSeveral').value === 'issue') $('PreviewSeveral').value = '';
                     if (e.target.matches('[data-key], [data-for], #LookMode, #SendUrl, .eh-person')) { setDirty(true); previewSoon(); }
                     else if (n === 'change' && e.target === $('PreviewSeveral')) preview();
                 });
             });
 
-            $('DefaultTemplateBtn').addEventListener('click', function () {
+            function useDefault(issue) {
                 api('GET', 'EmailHub/Email/Default').then(function (d) {
-                    page.querySelector('[data-key="Subject"]').value = d.subject;
-                    page.querySelector('[data-key="Body"]').value = d.body;
+                    page.querySelector('[data-key="' + (issue ? 'IssueSubject' : 'Subject') + '"]').value = issue ? d.issueSubject : d.subject;
+                    page.querySelector('[data-key="' + (issue ? 'IssueBody' : 'Body') + '"]').value = issue ? d.issueBody : d.body;
+                    if (issue || $('PreviewSeveral').value === 'issue') $('PreviewSeveral').value = issue ? 'issue' : '';
                     setDirty(true);
                     preview();
                 });
-            });
+            }
+            $('DefaultTemplateBtn').addEventListener('click', function () { useDefault(false); });
+            $('DefaultIssueBtn').addEventListener('click', function () { useDefault(true); });
 
             function fill() {
                 all('[data-key]').forEach(function (el) {
@@ -931,7 +962,7 @@
             });
             $('TestEmailBtn').addEventListener('click', function () {
                 say('EmailMsg', 'Sending…');
-                save().then(function () { return api('POST', 'EmailHub/Email/Test', { To: $('TestEmailTo').value, Several: !!$('PreviewSeveral').value }); })
+                save().then(function () { return api('POST', 'EmailHub/Email/Test', { To: $('TestEmailTo').value, Several: $('PreviewSeveral').value === '1', Issue: $('PreviewSeveral').value === 'issue' }); })
                     .then(function (r) { say('EmailMsg', r.message, 'ok'); }, fail('EmailMsg'));
             });
             $('NewKeyBtn').addEventListener('click', function () {

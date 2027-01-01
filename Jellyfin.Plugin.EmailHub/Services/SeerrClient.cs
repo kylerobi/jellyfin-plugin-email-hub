@@ -26,6 +26,16 @@ public record SeerrRequest(
     string UserName,
     string? UserEmail);
 
+/// <summary>An issue someone reported. Media holds the title, and the person who reported it where a request has the person who asked.</summary>
+public record SeerrIssue(int Id, int Type, bool Resolved, int Season, int Episode, int ReporterId, SeerrRequest Media, List<SeerrComment> Comments)
+{
+    public string ReporterName => Media.UserName;
+
+    public string TypeName => Type switch { 1 => "Video issue", 2 => "Audio issue", 3 => "Subtitle issue", _ => "Issue" };
+}
+
+public record SeerrComment(int Id, int UserId, string UserName, string Message);
+
 public record MediaInfo(string Title, string? Year, string? PosterUrl, Dictionary<int, int> SeasonStatus, int? AiringSeason = null);
 
 /// <summary>Reads requests and titles from Seerr (or Jellyseerr) with its API key.</summary>
@@ -113,6 +123,88 @@ public class SeerrClient
 
         return result;
     }
+
+    /// <summary>Every issue with the numbers of its comments. This list doesn't say who wrote them; <see cref="GetIssueAsync"/> does.</summary>
+    public async Task<Dictionary<int, List<int>>> GetIssueCommentsAsync(PluginConfiguration config, CancellationToken ct)
+    {
+        using var client = Create(config);
+        var result = new Dictionary<int, List<int>>();
+        for (var skip = 0; skip < 10000; skip += 100)
+        {
+            using var resp = await client.GetAsync($"api/v1/issue?take=100&skip={skip}&filter=all&sort=modified", ct).ConfigureAwait(false);
+            await EnsureOk(resp, "listing issues", ct).ConfigureAwait(false);
+            var results = (await resp.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false))?["results"] as JsonArray;
+            foreach (var i in results ?? new JsonArray())
+            {
+                if (i?["id"] is { } id)
+                {
+                    result[id.GetValue<int>()] = (i["comments"] as JsonArray ?? new JsonArray()).Where(m => m?["id"] is not null).Select(m => m!["id"]!.GetValue<int>()).ToList();
+                }
+            }
+
+            if (results is null || results.Count < 100)
+            {
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>One issue with its comments and who wrote them, oldest first.</summary>
+    public async Task<SeerrIssue> GetIssueAsync(PluginConfiguration config, int id, CancellationToken ct)
+    {
+        using var client = Create(config);
+        using var resp = await client.GetAsync($"api/v1/issue/{id}", ct).ConfigureAwait(false);
+        await EnsureOk(resp, "reading an issue", ct).ConfigureAwait(false);
+        var o = await resp.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
+        var by = o?["createdBy"] as JsonObject;
+        var media = o?["media"] as JsonObject;
+        if (by?["id"] is null || media is null)
+        {
+            throw new InvalidOperationException("Seerr's answer has no title or person.");
+        }
+
+        var comments = (o!["comments"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            .Where(m => m["id"] is not null && m["user"]?["id"] is not null)
+            .Select(m => new SeerrComment(m["id"]!.GetValue<int>(), m["user"]!["id"]!.GetValue<int>(), PersonName(m["user"]!, "An administrator"), m["message"]?.ToString() ?? string.Empty))
+            .OrderBy(m => m.Id)
+            .ToList();
+        return new SeerrIssue(
+            id,
+            o["issueType"]?.GetValue<int>() ?? 0,
+            o["status"]?.GetValue<int>() == 2,
+            o["problemSeason"]?.GetValue<int>() ?? 0,
+            o["problemEpisode"]?.GetValue<int>() ?? 0,
+            by["id"]!.GetValue<int>(),
+            new SeerrRequest(
+                0,
+                0,
+                string.Equals(media["mediaType"]?.ToString(), "movie", StringComparison.OrdinalIgnoreCase),
+                false,
+                media["tmdbId"]?.GetValue<int>() ?? 0,
+                0,
+                (media["jellyfinMediaId"] ?? media["jellyfinMediaId4k"])?.ToString(),
+                new List<int>(),
+                Guid.TryParse(by["jellyfinUserId"]?.ToString(), out var jf) ? jf : null,
+                PersonName(by, "there"),
+                by["email"]?.ToString()),
+            comments);
+    }
+
+    /// <summary>The address people open Seerr on, from its own settings. Null if it isn't filled in there.</summary>
+    public async Task<string?> GetPublicAddressAsync(PluginConfiguration config, CancellationToken ct)
+    {
+        using var client = Create(config);
+        using var resp = await client.GetAsync("api/v1/settings/public", ct).ConfigureAwait(false);
+        await EnsureOk(resp, "reading its address", ct).ConfigureAwait(false);
+        var url = (await resp.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false))?["applicationUrl"]?.ToString().Trim();
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is ("http" or "https") ? url : null;
+    }
+
+    /// <summary>Someone's name, for other people to read. Seerr uses the email address for people without a name, which isn't for them.</summary>
+    private static string PersonName(JsonNode user, string otherwise) =>
+        new[] { "jellyfinUsername", "displayName", "username" }.Select(k => user[k]?.ToString()).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n) && !n.Contains('@', StringComparison.Ordinal)) ?? otherwise;
 
     internal static SeerrRequest? Parse(JsonObject r)
     {

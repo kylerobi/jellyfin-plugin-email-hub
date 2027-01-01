@@ -15,6 +15,16 @@ public class PluginConfiguration : BasePluginConfiguration
         "<p style=\"margin:26px 0\"><a href=\"{buttonUrl}\" style=\"display:inline-block;background:{accentColor};color:#ffffff;text-decoration:none;font-weight:700;padding:14px 34px;border-radius:999px\">{buttonText}</a></p>\n" +
         "<p style=\"margin:0;color:#777;font-size:14px\">Button not working? Copy this address into your browser:<br><a href=\"{buttonUrl}\" style=\"color:{accentColor};word-break:break-all\">{buttonUrl}</a></p>";
 
+    public const string DefaultIssueSubject = "{heading}: {title}";
+
+    public const string DefaultIssueBody =
+        "<h1 style=\"margin:0 0 8px;font-size:26px;line-height:1.25;color:#111\">{heading}</h1>\n" +
+        "<p style=\"margin:0 0 22px;color:#555\">Hi {username}, {intro} on <strong>{serverName}</strong>. {statusText}</p>\n" +
+        "{issue}\n" +
+        "{replies}\n" +
+        "<p style=\"margin:26px 0\"><a href=\"{buttonUrl}\" style=\"display:inline-block;background:{accentColor};color:#ffffff;text-decoration:none;font-weight:700;padding:14px 34px;border-radius:999px\">{buttonText}</a></p>\n" +
+        "<p style=\"margin:0;color:#777;font-size:14px\">Button not working? Copy this address into your browser:<br><a href=\"{buttonUrl}\" style=\"color:{accentColor};word-break:break-all\">{buttonUrl}</a></p>";
+
     // The default in the first betas. Settings saved with it get the new default; edited messages are left alone.
     private const string FirstBody =
         "<h1 style=\"margin:0 0 8px;font-size:26px;line-height:1.25;color:#111\">Your request is ready</h1>\n" +
@@ -40,7 +50,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>The send address the administrator chose, such as http://172.17.0.1:8096/my-mail. Its path replaces /EmailHub/Send. Empty for the default.</summary>
     public string SendAddress { get; set; } = string.Empty;
 
-    /// <summary>Turns the checks and emails on or off.</summary>
+    /// <summary>Turns the emails about requests on or off.</summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>Minutes between checks of Seerr.</summary>
@@ -58,6 +68,9 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Send an email for new episodes of a requested season that is still airing.</summary>
     public bool NotifyEpisodes { get; set; }
+
+    /// <summary>Email the person who reported an issue in Seerr when someone else replies to it.</summary>
+    public bool NotifyIssueReplies { get; set; }
 
     /// <summary>Minutes to wait after a request is ready, so titles that arrive close together go in one email. 0 sends at the next check.</summary>
     public int CombineMinutes { get; set; } = 30;
@@ -111,6 +124,22 @@ public class PluginConfiguration : BasePluginConfiguration
     {
         get => _body;
         set => _body = string.IsNullOrWhiteSpace(value) || value.ReplaceLineEndings("\n").Trim() == FirstBody ? DefaultBody : value;
+    }
+
+    private string _issueSubject = DefaultIssueSubject;
+
+    public string IssueSubject
+    {
+        get => _issueSubject;
+        set => _issueSubject = string.IsNullOrWhiteSpace(value) ? DefaultIssueSubject : value;
+    }
+
+    private string _issueBody = DefaultIssueBody;
+
+    public string IssueBody
+    {
+        get => _issueBody;
+        set => _issueBody = string.IsNullOrWhiteSpace(value) ? DefaultIssueBody : value;
     }
 
     // ---- Email look ----

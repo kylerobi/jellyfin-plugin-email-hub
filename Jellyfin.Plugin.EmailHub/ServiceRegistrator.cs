@@ -20,6 +20,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<EmailLookup>();
         serviceCollection.AddSingleton<StateStore>();
         serviceCollection.AddSingleton<LogStore>();
+        serviceCollection.AddSingleton<IssueNotifier>();
         serviceCollection.AddSingleton<Notifier>();
         serviceCollection.AddTransient<IStartupFilter, SendAddressHook>();
         serviceCollection.AddHostedService(p => p.GetRequiredService<Notifier>());
