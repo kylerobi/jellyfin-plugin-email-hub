@@ -129,6 +129,8 @@
                 #EmailHubPage .eh-actions { display: flex; flex-wrap: wrap; gap: .6em; margin-top: .9em; }
                 #EmailHubPage .eh-sub { margin: 0 0 1em .8em; padding: .2em 0 0 1.4em; border-left: 2px solid rgba(128,128,128,.3); }
                 #EmailHubPage .eh-sub > .eh-opt:last-child { margin-bottom: 0; }
+                #EmailHubPage .eh-wording { margin-top: 1.1em; }
+                #EmailHubPage .eh-sub > .eh-wording:first-child { margin-top: 0; }
                 #EmailHubPage .eh-source { display: flex; gap: .9em; padding: 1em 0; border-top: 1px solid rgba(128,128,128,.2); }
                 #EmailHubPage .eh-source > div { flex: 1; min-width: 0; }
                 #EmailHubPage .eh-source .checkboxContainer { margin-top: .7em; }
@@ -227,7 +229,7 @@
                         <button is="emby-button" type="button" id="CheckBtn" class="raised emby-button"><span>Check now</span></button>
                         <button is="emby-button" type="button" id="ResetBtn" class="raised emby-button"><span>Start over</span></button>
                     </div>
-                    <div class="fieldDescription">Start over forgets which requests and issue replies were handled. The next check only notes what's there then, without emailing anyone.</div>
+                    <div class="fieldDescription">Start over forgets which requests and issues were handled. The next check only notes what's there then, without emailing anyone.</div>
                     <div class="eh-msg" id="CheckMsg"></div>
                 </section>
                 <section class="eh-card">
@@ -281,19 +283,20 @@
                     <div class="eh-msg" id="SeerrMsg"></div>
                 </section>
                 <section class="eh-card">
-                    <h2>Request emails</h2>
-                    <p class="eh-lead">People get an email when something they requested in Seerr becomes available. Titles that arrive close together share one email.</p>
+                    <h2>Requests</h2>
+                    <p class="eh-lead">Emails to the person who made the request.</p>
+                    <div class="eh-more">Seerr can send its own "Request Available" and "Request Declined" emails too. Turn those off in Seerr (Settings → Notifications → Email) if you turn on the same one here, so people don't get two. Turning these off doesn't stop other plugins sending through Email Hub.</div>
                     <div class="eh-opt">
-                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="Enabled" /><span>Send request emails</span></label>
-                        <div class="eh-more">Seerr can send its own "Request Available" email too. Turn that one off in Seerr (Settings → Notifications → Email) so people don't get two. Turning this off doesn't stop other plugins sending through Email Hub.</div>
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="Enabled" /><span>When a request is ready to watch</span></label>
+                    </div>
+                    <div class="eh-sub" data-needs="Enabled" role="group" aria-label="When a request is ready to watch">
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyMovies" /><span>Movies</span></label>
                     </div>
                     <div class="eh-opt">
-                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyMovies" /><span>For movies</span></label>
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyShows" /><span>Shows</span></label>
                     </div>
-                    <div class="eh-opt">
-                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyShows" /><span>For shows</span></label>
-                    </div>
-                    <div class="eh-sub" id="ShowOptions" role="group" aria-label="For shows">
+                    <div class="eh-sub" data-needs="NotifyShows" role="group" aria-label="Shows">
                     <div class="eh-opt">
                         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyPartialShows" /><span>Email as each requested season is ready</span></label>
                         <div class="fieldDescription">A season counts once all its episodes are in. Off: one email once every requested season is ready.</div>
@@ -304,19 +307,8 @@
                         <div class="eh-more">Only while more episodes of that season are still to air, and only episodes that aired in the last two weeks and were added after you turned this on. Older episodes being filled in, and seasons released all at once, don't send episode emails. The last episode sends the usual season email instead.</div>
                     </div>
                     </div>
-                </section>
-                <section class="eh-card">
-                    <h2>Issue replies</h2>
-                    <p class="eh-lead">When someone reports a problem with a title in Seerr and gets an answer there, they get the reply by email.</p>
-                    <div class="eh-opt">
-                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyIssueReplies" /><span>Email people when someone replies to their issue</span></label>
-                        <div class="fieldDescription">Sent at the next check of Seerr. Replies written before you turn this on aren't emailed, and nobody is emailed about their own.</div>
-                        <div class="eh-more">Seerr can send its own "Issue Comment" email too. Turn that one off in Seerr (Settings → Notifications → Email) so people don't get two.<br><br>The button opens the issue in Seerr, using the Application URL from Seerr's own settings (Settings → General). If that's blank, it opens the title in Jellyfin.</div>
-                    </div>
-                </section>
-                <section class="eh-card">
-                    <h2>Button in the request email</h2>
-                    <div class="inputContainer"><input is="emby-input" type="text" data-key="PublicUrl" placeholder="https://jellyfin.example.com" label="Public Jellyfin address" /><div class="fieldDescription">The address people open Jellyfin on.</div><div class="eh-more">For example https://jellyfin.example.com, with your base URL on the end if you use one (https://example.com/jellyfin). If you leave it blank, the button opens the title in Seerr instead.</div></div>
+                    <div class="eh-grid" style="align-items:start">
+                    <div class="inputContainer"><input is="emby-input" type="number" data-key="CombineMinutes" min="0" max="1440" label="Wait to combine (minutes)" /><div class="fieldDescription">Titles that arrive close together share one email.</div><div class="eh-more">After a request is ready, the plugin waits this long for that person's other requests, then sends one email about all of them. 0 sends at the next check; titles found in the same check still share an email.</div></div>
                     <div class="inputContainer">
                         <label class="inputLabel" for="ButtonOpens">The button opens</label>
                         <select class="eh-select" id="ButtonOpens" data-key="ButtonOpens">
@@ -326,12 +318,90 @@
                         <div class="fieldDescription">Each title in the email also links to its own page.</div>
                         <div class="eh-more">The recently added list is a page in this plugin with the newest movies and shows from every library the person can see. It uses their Jellyfin sign-in in that browser. With "The title", an email about several titles opens Jellyfin's home page.</div>
                     </div>
+                    </div>
+                    <details class="eh-fold eh-wording">
+                        <summary>Wording and preview</summary>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="Subject"  label="Subject" /></div>
+                    <details class="eh-fold">
+                        <summary>Edit the message</summary>
+                        <div class="inputContainer"><label class="inputLabel">Message (HTML)</label><textarea class="eh-code" data-key="Body" rows="12" spellcheck="false"></textarea>
+                        <div class="fieldDescription">Placeholders like {items} and {buttonUrl} are filled in.</div>
+                        <div class="eh-more">{items}: a card for each title, with its poster. A message without it can't be combined, so each title gets its own email. {username}: their username. {heading}, {intro}: wording that fits one or several titles. {count}: how many titles. {title}: the title, or "The Matrix and 2 more". {buttonUrl}, {buttonText}: the button. For a single title: {year}, {type} ("movie" or "show"), {details} (year, seasons, 4K), {posterCell} (the poster, as a table cell) and {watchUrl}. {serverName}: your server's name. {accentColor}: the accent colour.</div></div>
+                        <button is="emby-button" type="button" data-default="Subject Body" class="raised emby-button"><span>Use the default email</span></button>
+                    </details>
+                        <div class="eh-divide">
+                        <div class="inputContainer">
+                            <label class="inputLabel">Preview</label>
+                            <select class="eh-select" aria-label="Show in the preview"><option value="">One title</option><option value="several">Several titles</option></select>
+                        </div>
+                        <div class="eh-preview"></div>
+                        </div>
+                    </details>
+                    </div>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyDeclined" /><span>When a request is declined</span></label>
+                        <div class="fieldDescription">Only for requests an administrator declines. Ones declined before you turn this on aren't emailed.</div>
+                        <div class="eh-more">Seerr doesn't keep a reason, so the email says what you write below.<br><br>Requests declined by the Seerr Request Rules plugin are left out, because that plugin has its own email for them.</div>
+                    </div>
+                    <div class="eh-sub" data-needs="NotifyDeclined" role="group" aria-label="When a request is declined">
+                    <details class="eh-fold eh-wording">
+                        <summary>Wording and preview</summary>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="DeclinedSubject"  label="Subject" /></div>
+                    <div class="inputContainer"><label class="inputLabel" for="DeclinedNote">What to tell them</label><textarea class="eh-code" style="font-family:inherit" id="DeclinedNote" data-key="DeclinedNote" rows="3" maxlength="4000"></textarea>
+                    <div class="fieldDescription">Plain text, added to every one of these emails. Seerr doesn't keep a reason. Leave it blank to add nothing.</div></div>
+                    <details class="eh-fold">
+                        <summary>Edit the message</summary>
+                        <div class="inputContainer"><label class="inputLabel">Message (HTML)</label><textarea class="eh-code" data-key="DeclinedBody" rows="12" spellcheck="false"></textarea>
+                        <div class="fieldDescription">Placeholders like {items} and {note} are filled in.</div>
+                        <div class="eh-more">{items}: a card for each declined title, with its poster. {note}: what you tell them, from the box above. {button}: the button to their requests in Seerr, or nothing if Seerr has no Application URL. {username}: their username. {heading}, {intro}: wording that fits one or several titles. {count}: how many titles. {title}: the title, or "The Matrix and 2 more". {buttonUrl}, {buttonText}: to make your own button. For a single title: {year}, {type} ("movie" or "show") and {details} (year, seasons, 4K). {serverName}: your server's name. {accentColor}: the accent colour.</div></div>
+                        <button is="emby-button" type="button" data-default="DeclinedSubject DeclinedNote DeclinedBody" class="raised emby-button"><span>Use the default email</span></button>
+                    </details>
+                        <div class="eh-divide">
+                        <div class="inputLabel">Preview</div>
+                        <div class="eh-preview" data-show="declined"></div>
+                        </div>
+                    </details>
+                    </div>
                 </section>
                 <section class="eh-card">
-                    <h2>Timing</h2>
+                    <h2>Issues</h2>
+                    <p class="eh-lead">Emails to the person who reported the problem in Seerr. Nobody is emailed about what they did themselves.</p>
+                    <div class="eh-more">Seerr can send its own "Issue Comment", "Issue Resolved" and "Issue Reopened" emails too. Turn those off in Seerr (Settings → Notifications → Email) if you turn on the same one here, so people don't get two.<br><br>Only what happens after you turn one on is emailed.<br><br>The button opens the issue in Seerr, using the Application URL from Seerr's own settings (Settings → General). If that's blank, it opens the title in Jellyfin.</div>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyIssueReplies" /><span>When someone replies</span></label>
+                    </div>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyIssueResolved" /><span>When it's marked as resolved</span></label>
+                        <div class="fieldDescription">A reply written at the same time goes in the same email, if replies are on.</div>
+                    </div>
+                    <div class="eh-opt">
+                        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" data-key="NotifyIssueReopened" /><span>When it's opened again</span></label>
+                    </div>
+                    <details class="eh-fold eh-wording" data-needs="NotifyIssueReplies NotifyIssueResolved NotifyIssueReopened">
+                        <summary>Wording and preview</summary>
+                        <div class="fieldDescription" style="margin-bottom:1em">The three emails share this subject and message.</div>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="IssueSubject"  label="Subject" /></div>
+                    <details class="eh-fold">
+                        <summary>Edit the message</summary>
+                        <div class="inputContainer"><label class="inputLabel">Message (HTML)</label><textarea class="eh-code" data-key="IssueBody" rows="12" spellcheck="false"></textarea>
+                        <div class="fieldDescription">Placeholders like {issue} and {replies} are filled in.</div>
+                        <div class="eh-more">{issue}: a card with the title, its poster and what the person reported. {replies}: the new replies, with who wrote them, if there are any. {count}: how many. {username}: the person who reported it. {heading}, {intro}: wording that fits what happened. {title}, {year}: the title. {issueType}: "Subtitle issue", "Audio issue", "Video issue" or "Issue". {details}: season, episode, and "Resolved" if it is. {status}: "open" or "resolved". {statusText}: a sentence if it's resolved, otherwise nothing. {buttonUrl}, {buttonText}: the button. {serverName}: your server's name. {accentColor}: the accent colour.</div></div>
+                        <button is="emby-button" type="button" data-default="IssueSubject IssueBody" class="raised emby-button"><span>Use the default email</span></button>
+                    </details>
+                        <div class="eh-divide">
+                        <div class="inputContainer">
+                            <label class="inputLabel">Preview</label>
+                            <select class="eh-select" aria-label="Show in the preview"><option value="reply">New reply</option><option value="resolved">Resolved</option><option value="reopened">Opened again</option></select>
+                        </div>
+                        <div class="eh-preview"></div>
+                        </div>
+                    </details>
+                </section>
+                <section class="eh-card">
+                    <h2>Address and timing</h2>
+                    <div class="inputContainer"><input is="emby-input" type="text" data-key="PublicUrl" placeholder="https://jellyfin.example.com" label="Public Jellyfin address" /><div class="fieldDescription">The address people open Jellyfin on, for the links in the emails.</div><div class="eh-more">For example https://jellyfin.example.com, with your base URL on the end if you use one (https://example.com/jellyfin). If you leave it blank, the button opens the title in Seerr instead.</div></div>
                     <div class="eh-grid">
                     <div class="inputContainer"><input is="emby-input" type="number" data-key="CheckMinutes" min="1" max="1440" label="Check Seerr every (minutes)" /></div>
-                    <div class="inputContainer"><input is="emby-input" type="number" data-key="CombineMinutes" min="0" max="1440" label="Wait to combine (minutes)" /><div class="eh-more">After a request is ready, the plugin waits this long for that person's other requests, then sends one email about all of them. 0 sends at the next check; titles found in the same check still share an email.</div></div>
                     <div class="inputContainer"><input is="emby-input" type="number" data-key="MaxPerCheck" min="1" max="500" label="Most emails per check" /><div class="eh-more">Keeps a large batch from going out all at once. The rest are sent by the next checks.</div></div>
                     </div>
                 </section>
@@ -359,7 +429,7 @@
                 </section>
                 <section class="eh-card">
                     <h2>Who gets these emails</h2>
-                    <p class="eh-lead">Emails about requests and issue replies. Untick anyone who shouldn't get them.</p>
+                    <p class="eh-lead">Emails about requests and issues. Untick anyone who shouldn't get them.</p>
                     <div class="eh-msg" id="UsersMsg"></div>
                     <table class="eh-users" id="PeopleTable">
                         <thead><tr><th>Send</th><th>User</th><th>Address from</th></tr></thead>
@@ -431,36 +501,10 @@
                     </div>
                 </section>
                 <section class="eh-card">
-                    <h2>Request ready message</h2>
-                    <p class="eh-lead">What people get when their request is available.</p>
-                    <div class="inputContainer"><input is="emby-input" type="text" data-key="Subject"  label="Subject" /></div>
-                    <details class="eh-fold">
-                        <summary>Edit the message</summary>
-                        <div class="inputContainer"><label class="inputLabel">Message (HTML)</label><textarea class="eh-code" data-key="Body" rows="12" spellcheck="false"></textarea>
-                        <div class="fieldDescription">Placeholders like {items} and {buttonUrl} are filled in.</div>
-                        <div class="eh-more">{items}: a card for each title, with its poster. A message without it can't be combined, so each title gets its own email. {username}: their username. {heading}, {intro}: wording that fits one or several titles. {count}: how many titles. {title}: the title, or "The Matrix and 2 more". {buttonUrl}, {buttonText}: the button. For a single title: {year}, {type} ("movie" or "show"), {details} (year, seasons, 4K), {posterCell} (the poster, as a table cell) and {watchUrl}. {serverName}: your server's name. {accentColor}: the accent colour.</div></div>
-                        <button is="emby-button" type="button" id="DefaultTemplateBtn" class="raised emby-button"><span>Use the default email</span></button>
-                    </details>
-                </section>
-                <section class="eh-card">
-                    <h2>Issue reply message</h2>
-                    <p class="eh-lead">What people get when someone replies to an issue they reported.</p>
-                    <div class="inputContainer"><input is="emby-input" type="text" data-key="IssueSubject"  label="Subject" /></div>
-                    <details class="eh-fold">
-                        <summary>Edit the message</summary>
-                        <div class="inputContainer"><label class="inputLabel">Message (HTML)</label><textarea class="eh-code" data-key="IssueBody" rows="12" spellcheck="false"></textarea>
-                        <div class="fieldDescription">Placeholders like {issue} and {replies} are filled in.</div>
-                        <div class="eh-more">{issue}: a card with the title, its poster and what the person reported. {replies}: the new replies, with who wrote them. {count}: how many. {username}: the person who reported it. {heading}, {intro}: wording that fits one or several replies. {title}, {year}: the title. {issueType}: "Subtitle issue", "Audio issue", "Video issue" or "Issue". {details}: season, episode, and "Resolved" if it is. {status}: "open" or "resolved". {statusText}: a sentence if it's resolved, otherwise nothing. {buttonUrl}, {buttonText}: the button. {serverName}: your server's name. {accentColor}: the accent colour.</div></div>
-                        <button is="emby-button" type="button" id="DefaultIssueBtn" class="raised emby-button"><span>Use the default email</span></button>
-                    </details>
-                </section>
-                <section class="eh-card">
                     <h2>Preview</h2>
-                    <p class="eh-lead">Updates as you edit, before you save.</p>
-                    <div class="inputContainer">
-                        <label class="inputLabel" for="PreviewSeveral">Show</label>
-                        <select class="eh-select" id="PreviewSeveral"><option value="">Request ready, one title</option><option value="1">Request ready, several titles</option><option value="issue">Issue reply</option></select>
-                    </div>
+                    <p class="eh-lead">An example with the look above. Updates as you edit, before you save. The emails about Seerr have their own previews on the Seerr tab.</p>
+                    <div class="eh-preview" data-show="look">
+                    <div id="PreviewBox">
                     <div class="eh-mail">
                         <div class="eh-mail-subject" id="PreviewSubject"></div>
                         <iframe id="PreviewFrame" title="Email preview" sandbox="allow-same-origin" tabindex="-1"></iframe>
@@ -472,6 +516,8 @@
                     <button is="emby-button" type="button" id="TestEmailBtn" class="raised emby-button"><span>Save and send sample</span></button>
                     </div>
                     <div class="eh-msg" id="EmailMsg"></div>
+                    </div>
+                    </div>
                     </div>
                 </section>
             </div>
@@ -565,7 +611,7 @@
                     showSave();
                     if (t === 'activity') loadStatus();
                     if (t === 'logs') loadLog();
-                    if (t === 'email') preview();
+                    preview();
                 });
             });
 
@@ -725,7 +771,9 @@
                     var w = el.getAttribute('data-when').split('=');
                     el.hidden = $(w[0]).value !== w[1];
                 });
-                $('ShowOptions').hidden = !page.querySelector('[data-key="NotifyShows"]').checked;
+                all('[data-needs]').forEach(function (el) {
+                    el.hidden = !el.getAttribute('data-needs').split(' ').some(function (k) { return page.querySelector('[data-key="' + k + '"]').checked; });
+                });
             }
 
             function showColours() {
@@ -846,14 +894,26 @@
             });
 
             var previewTimer = null, previewCount = 0;
+            // Where the preview belongs now: the Email tab, or the opened email on the Seerr tab. There's only one at a time.
+            function previewPlace() { return page.querySelector('.eh-tab.eh-on > .eh-card > .eh-preview, .eh-tab.eh-on .eh-wording[open]:not([hidden]) .eh-preview'); }
+            function previewShows(place) { return place.hasAttribute('data-show') ? place.getAttribute('data-show') : place.parentElement.querySelector('select').value; }
             function preview() {
                 clearTimeout(previewTimer);
-                if (!config || currentTab() !== 'email') return;
+                var place = previewPlace();
+                if (!config || !place) return;
+                if ($('PreviewBox').parentElement !== place) {
+                    $('PreviewFrame').removeAttribute('srcdoc');
+                    $('PreviewSubject').textContent = '';
+                    say('EmailMsg', '');
+                    place.appendChild($('PreviewBox'));
+                }
                 var c = Object.assign({}, config), mine = ++previewCount;
                 collect(c);
                 api('POST', 'EmailHub/Email/Preview', {
-                    Several: $('PreviewSeveral').value === '1',
-                    Issue: $('PreviewSeveral').value === 'issue',
+                    Show: previewShows(place),
+                    DeclinedSubject: c.DeclinedSubject,
+                    DeclinedNote: c.DeclinedNote,
+                    DeclinedBody: c.DeclinedBody,
                     IssueSubject: c.IssueSubject,
                     IssueBody: c.IssueBody,
                     ButtonOpens: c.ButtonOpens,
@@ -874,6 +934,14 @@
                     $('PreviewFrame').srcdoc = r.html;
                 }, fail('PreviewMsg'));
             }
+            // Opening one email closes the other.
+            all('.eh-wording').forEach(function (d) {
+                d.addEventListener('toggle', function () {
+                    if (!d.open) return;
+                    all('.eh-wording').forEach(function (x) { if (x !== d) x.open = false; });
+                    preview();
+                });
+            });
             function previewSoon() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 500); }
             // The frame is as tall as the email. The sandbox keeps scripts in it from running.
             function fitPreview() {
@@ -883,32 +951,26 @@
                 $('PreviewFrame').style.height = d.documentElement.scrollHeight + 'px';
             }
             $('PreviewFrame').addEventListener('load', fitPreview);
-            window.addEventListener('resize', function () { if (document.body.contains(page) && currentTab() === 'email') fitPreview(); });
+            window.addEventListener('resize', function () { if (document.body.contains(page) && previewPlace()) fitPreview(); });
 
             ['input', 'change'].forEach(function (n) {
                 $('EmailHubForm').addEventListener(n, function (e) {
                     showWhen();
                     showColours();
-                    // Show the message that's being edited.
-                    var key = e.target.getAttribute('data-key') || '';
-                    if (/^Issue(Subject|Body)$/.test(key)) $('PreviewSeveral').value = 'issue';
-                    else if (/^(Subject|Body)$/.test(key) && $('PreviewSeveral').value === 'issue') $('PreviewSeveral').value = '';
                     if (e.target.matches('[data-key], [data-for], #LookMode, #SendUrl, .eh-person')) { setDirty(true); previewSoon(); }
-                    else if (n === 'change' && e.target === $('PreviewSeveral')) preview();
+                    else if (n === 'change' && e.target.matches('.eh-wording select')) preview();
                 });
             });
 
-            function useDefault(issue) {
-                api('GET', 'EmailHub/Email/Default').then(function (d) {
-                    page.querySelector('[data-key="' + (issue ? 'IssueSubject' : 'Subject') + '"]').value = issue ? d.issueSubject : d.subject;
-                    page.querySelector('[data-key="' + (issue ? 'IssueBody' : 'Body') + '"]').value = issue ? d.issueBody : d.body;
-                    if (issue || $('PreviewSeveral').value === 'issue') $('PreviewSeveral').value = issue ? 'issue' : '';
-                    setDirty(true);
-                    preview();
+            all('[data-default]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    api('GET', 'EmailHub/Email/Default').then(function (d) {
+                        b.getAttribute('data-default').split(' ').forEach(function (k) { page.querySelector('[data-key="' + k + '"]').value = d[k.charAt(0).toLowerCase() + k.slice(1)]; });
+                        setDirty(true);
+                        preview();
+                    }, fail('PreviewMsg'));
                 });
-            }
-            $('DefaultTemplateBtn').addEventListener('click', function () { useDefault(false); });
-            $('DefaultIssueBtn').addEventListener('click', function () { useDefault(true); });
+            });
 
             function fill() {
                 all('[data-key]').forEach(function (el) {
@@ -962,7 +1024,7 @@
             });
             $('TestEmailBtn').addEventListener('click', function () {
                 say('EmailMsg', 'Sending…');
-                save().then(function () { return api('POST', 'EmailHub/Email/Test', { To: $('TestEmailTo').value, Several: $('PreviewSeveral').value === '1', Issue: $('PreviewSeveral').value === 'issue' }); })
+                save().then(function () { return api('POST', 'EmailHub/Email/Test', { To: $('TestEmailTo').value, Show: previewShows($('PreviewBox').parentElement) }); })
                     .then(function (r) { say('EmailMsg', r.message, 'ok'); }, fail('EmailMsg'));
             });
             $('NewKeyBtn').addEventListener('click', function () {

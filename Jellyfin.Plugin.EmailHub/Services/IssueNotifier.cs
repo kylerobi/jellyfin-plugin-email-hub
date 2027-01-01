@@ -7,8 +7,9 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.EmailHub.Services;
 
 /// <summary>
-/// Emails the person who reported an issue in Seerr when someone else replies to it. Seerr numbers its comments in order, so
-/// only the highest number seen is kept, plus the replies that still have to be sent. Called by <see cref="Notifier"/>.
+/// Emails the person who reported an issue in Seerr when someone else replies to it, resolves it or opens it again. Seerr
+/// numbers its comments in order, so only the highest number seen is kept, plus which issues are resolved and what still has
+/// to be sent. Called by <see cref="Notifier"/>.
 /// </summary>
 public class IssueNotifier
 {
@@ -17,8 +18,8 @@ public class IssueNotifier
     private const int MaxReplyLength = 4000;
     private const int MaxReportLength = 400;
 
-    // A reply nobody could be emailed about in this time is old news.
-    private static readonly TimeSpan GiveUpAfter = TimeSpan.FromDays(7);
+    // Something nobody could be emailed about in this time is old news.
+    internal static readonly TimeSpan GiveUpAfter = TimeSpan.FromDays(7);
 
     private readonly SeerrClient _seerr;
     private readonly Mailer _mailer;
@@ -41,26 +42,122 @@ public class IssueNotifier
 
     private string ServerName => string.IsNullOrWhiteSpace(_server.FriendlyName) ? "Jellyfin" : _server.FriendlyName;
 
-    /// <summary>Whether the next check only notes the replies that are already there.</summary>
-    public bool NeedsFirstCheck(PluginConfiguration c) => _state.IssueCommentSeen(c.SeerrUrl) is null;
+    public const string Resolved = "resolved";
+    public const string Reopened = "reopened";
+
+    public static bool IsOn(PluginConfiguration c) => c.NotifyIssueReplies || c.NotifyIssueResolved || c.NotifyIssueReopened;
+
+    /// <summary>Whether an email was turned on since the last check, which then only notes what is already there.</summary>
+    public bool NeedsFirstCheck(PluginConfiguration c) => IsOn(c) && _state.Read(d => d.IssueSeerr != c.SeerrUrl
+        || (c.NotifyIssueReplies && d.IssueCommentSeen is null)
+        || (c.NotifyIssueResolved && !d.IssueResolvedOn)
+        || (c.NotifyIssueReopened && !d.IssueReopenedOn));
+
+    /// <summary>Forgets what belongs to emails that are off: changes made meanwhile aren't emailed when they're turned on again.</summary>
+    public void DropWhatIsOff(PluginConfiguration c) => _state.Update(d =>
+    {
+        var changed = d.IssueReplies.RemoveAll(r => !(r.Change switch { Resolved => c.NotifyIssueResolved, Reopened => c.NotifyIssueReopened, _ => c.NotifyIssueReplies })) > 0;
+        if (!c.NotifyIssueReplies && d.IssueCommentSeen is not null)
+        {
+            d.IssueCommentSeen = null;
+            changed = true;
+        }
+
+        if ((!c.NotifyIssueResolved && d.IssueResolvedOn) || (!c.NotifyIssueReopened && d.IssueReopenedOn))
+        {
+            d.IssueResolvedOn &= c.NotifyIssueResolved;
+            d.IssueReopenedOn &= c.NotifyIssueReopened;
+            changed = true;
+        }
+
+        if (!c.NotifyIssueResolved && !c.NotifyIssueReopened && d.ResolvedIssues is not null)
+        {
+            d.ResolvedIssues = null;
+            changed = true;
+        }
+
+        return changed;
+    });
+
+    /// <summary>Compares Seerr's issues with the last check and adds what is new to the list of things to send.</summary>
+    private void Collect(PluginConfiguration c, Dictionary<int, ListedIssue> issues)
+    {
+        var first = NeedsFirstCheck(c);
+        _state.UseSeerr(c.SeerrUrl);
+        DropWhatIsOff(c);
+        _state.Update(d =>
+        {
+            var changed = false;
+            var newest = issues.Values.SelectMany(i => i.Comments).DefaultIfEmpty(0).Max();
+            if (c.NotifyIssueReplies && newest > (d.IssueCommentSeen ?? -1))
+            {
+                if (d.IssueCommentSeen is { } seen)
+                {
+                    d.IssueReplies.AddRange(issues.SelectMany(i => i.Value.Comments.Where(id => id > seen).Select(id => new IssueReply { CommentId = id, IssueId = i.Key })));
+                }
+
+                d.IssueCommentSeen = newest;
+                changed = true;
+            }
+
+            if (!c.NotifyIssueResolved && !c.NotifyIssueReopened)
+            {
+                return changed;
+            }
+
+            var known = d.ResolvedIssues?.ToHashSet();
+            var resolved = known ?? new HashSet<int>();
+            foreach (var (id, issue) in issues)
+            {
+                if (!(issue.Resolved ? resolved.Add(id) : resolved.Remove(id)))
+                {
+                    continue;
+                }
+
+                changed = true;
+                if (known is null)
+                {
+                    continue;
+                }
+
+                // Only how it stands now counts.
+                d.IssueReplies.RemoveAll(r => r.IssueId == id && r.Change is not null);
+                var on = issue.Resolved ? c.NotifyIssueResolved && d.IssueResolvedOn : c.NotifyIssueReopened && d.IssueReopenedOn;
+                if (on && issue.ChangedBy != issue.ReporterId && !(issue.Updated < DateTime.UtcNow - GiveUpAfter))
+                {
+                    d.IssueReplies.Add(new IssueReply { IssueId = id, Change = issue.Resolved ? Resolved : Reopened });
+                }
+            }
+
+            changed |= d.ResolvedIssues is null || d.IssueResolvedOn != c.NotifyIssueResolved || d.IssueReopenedOn != c.NotifyIssueReopened;
+            d.ResolvedIssues = resolved.Order().ToList();
+            d.IssueResolvedOn = c.NotifyIssueResolved;
+            d.IssueReopenedOn = c.NotifyIssueReopened;
+            return changed;
+        });
+
+        if (first)
+        {
+            _log.Add(new LogLine { Kind = "info", What = "First check of issues", Detail = "What is already there isn't emailed, later changes are." });
+        }
+    }
+
+    private void Remove(List<IssueReply> done) => _state.Update(d => d.IssueReplies.RemoveAll(done.Contains) > 0);
+
+    private static bool IsGone(IssueReply r, Dictionary<int, ListedIssue> issues) =>
+        !issues.TryGetValue(r.IssueId, out var issue)
+        || (r.Change is null ? !issue.Comments.Contains(r.CommentId) : issue.Resolved != (r.Change == Resolved))
+        || r.FoundUtc < DateTime.UtcNow - GiveUpAfter;
 
     /// <summary>One pass over Seerr's issues. Returns how many emails were sent.</summary>
     public async Task<int> CheckAsync(PluginConfiguration c, CancellationToken ct)
     {
-        var issues = await _seerr.GetIssueCommentsAsync(c, ct).ConfigureAwait(false);
-        var newest = issues.Values.SelectMany(x => x).DefaultIfEmpty(0).Max();
-        if (_state.IssueCommentSeen(c.SeerrUrl) is not { } seen)
-        {
-            _state.StartIssues(c.SeerrUrl, newest);
-            _log.Add(new LogLine { Kind = "info", What = "First check of issues", Detail = "Replies that are already there aren't emailed, later ones are." });
-            return 0;
-        }
-
-        _state.AddIssueReplies(issues.SelectMany(i => i.Value.Where(id => id > seen).Select(id => new IssueReply { CommentId = id, IssueId = i.Key })), Math.Max(seen, newest));
+        var issues = await _seerr.GetIssuesAsync(c, ct).ConfigureAwait(false);
+        Collect(c, issues);
 
         var sent = 0;
         string? issueSite = null;
-        foreach (var group in _state.IssueReplies().GroupBy(r => r.IssueId).OrderBy(g => g.Min(r => r.CommentId)))
+        foreach (var group in _state.Read(d => d.IssueReplies.ToList()).GroupBy(r => r.IssueId).OrderBy(g => g.Min(r => r.FoundUtc)))
         {
             // The rest wait for the next check.
             if (sent >= Math.Max(1, c.MaxPerCheck))
@@ -70,8 +167,8 @@ public class IssueNotifier
 
             // Deleted in Seerr since, or too old.
             var replies = group.ToList();
-            var gone = replies.Where(r => !issues.TryGetValue(r.IssueId, out var ids) || !ids.Contains(r.CommentId) || r.FoundUtc < DateTime.UtcNow - GiveUpAfter).ToList();
-            _state.RemoveIssueReplies(gone);
+            var gone = replies.Where(r => IsGone(r, issues)).ToList();
+            Remove(gone);
             replies = replies.Except(gone).ToList();
             if (replies.Count == 0)
             {
@@ -101,25 +198,27 @@ public class IssueNotifier
         var issue = await _seerr.GetIssueAsync(c, issueId, ct).ConfigureAwait(false);
         var ids = waiting.Select(r => r.CommentId).ToHashSet();
         var replies = issue.Comments.Where(m => ids.Contains(m.Id) && m.UserId != issue.ReporterId && !string.IsNullOrWhiteSpace(m.Message)).ToList();
-        if (replies.Count == 0)
+        var change = waiting.Find(r => r.Change is not null)?.Change;
+        if (replies.Count == 0 && change is null)
         {
             // The report itself, or the person's own replies.
-            _state.RemoveIssueReplies(waiting);
+            Remove(waiting);
             return false;
         }
 
         // Their own messages don't need to wait for an email.
-        var own = waiting.Where(w => replies.All(r => r.Id != w.CommentId)).ToList();
-        _state.RemoveIssueReplies(own);
+        var own = waiting.Where(w => w.Change is null && replies.All(r => r.Id != w.CommentId)).ToList();
+        Remove(own);
         waiting = waiting.Except(own).ToList();
 
         var info = await _seerr.GetMediaAsync(c, issue.Media, ct).ConfigureAwait(false);
+        var what = LogText(change, replies.Count);
         var line = new LogLine { What = info.Title, User = issue.ReporterName };
         if (issue.Media.JellyfinUserId is { } uid && c.ExcludedUsers.Contains(uid))
         {
-            _state.RemoveIssueReplies(waiting);
+            Remove(waiting);
             line.Kind = "skipped";
-            line.Detail = "Reply to an issue. Emails are turned off for this person.";
+            line.Detail = what + ". Emails are turned off for this person.";
             _log.Add(line);
             return false;
         }
@@ -129,10 +228,13 @@ public class IssueNotifier
         {
             if (waiting.Any(w => !w.NoEmail))
             {
-                waiting.ForEach(w => w.NoEmail = true);
-                _state.SaveIssueReplies();
+                _state.Update(_ =>
+                {
+                    waiting.ForEach(w => w.NoEmail = true);
+                    return true;
+                });
                 line.Kind = "no-email";
-                line.Detail = "Reply to an issue. No email address on file for this person.";
+                line.Detail = what + ". No email address on file for this person.";
                 _log.Add(line);
             }
 
@@ -141,33 +243,45 @@ public class IssueNotifier
 
         try
         {
-            var (subject, body) = Render(c, issue, replies, info, issueSite);
+            var (subject, body) = Render(c, issue, replies, change, info, issueSite);
             await _mailer.SendAsync(c, found.Value.Email, subject, body, ServerName, ct).ConfigureAwait(false);
-            _logger.LogInformation("Emailed {User} (address from {Source}) about a reply to their issue with \"{Title}\"", issue.ReporterName, found.Value.Source, info.Title);
+            _logger.LogInformation("Emailed {User} (address from {Source}) about their issue with \"{Title}\"", issue.ReporterName, found.Value.Source, info.Title);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             var error = (ex.InnerException is null ? ex.Message : ex.Message + " " + ex.InnerException.Message).TrimEnd('.');
-            waiting.ForEach(w => w.Attempts++);
+            _state.Update(_ =>
+            {
+                waiting.ForEach(w => w.Attempts++);
+                return true;
+            });
             var giveUp = waiting.Where(w => w.Attempts >= MaxAttempts).ToList();
-            _state.RemoveIssueReplies(giveUp);
-            _state.SaveIssueReplies();
-            _logger.LogWarning("Couldn't email {User} about a reply to their issue: {Error}", issue.ReporterName, error);
+            Remove(giveUp);
+            _logger.LogWarning("Couldn't email {User} about their issue: {Error}", issue.ReporterName, error);
             line.Kind = "failed";
-            line.Detail = $"Reply to an issue. {error}. {(giveUp.Count == waiting.Count ? "Gave up." : "Will try again.")}";
+            line.Detail = $"{what}. {error}. {(giveUp.Count == waiting.Count ? "Gave up." : "Will try again.")}";
             _log.Add(line);
             return false;
         }
 
-        _state.RemoveIssueReplies(waiting);
+        Remove(waiting);
         line.Kind = "sent";
-        line.Detail = replies.Count == 1 ? "Reply to an issue" : $"{replies.Count} replies to an issue";
+        line.Detail = what;
         _log.Add(line);
         return true;
     }
 
-    /// <summary>The email about one or more replies to an issue. <paramref name="issueSite"/> is the address people open Seerr on, or empty.</summary>
-    public (string Subject, string Body) Render(PluginConfiguration c, SeerrIssue issue, List<SeerrComment> replies, MediaInfo info, string issueSite)
+    private static string LogText(string? change, int replies)
+    {
+        var said = replies == 1 ? "reply" : $"{replies} replies";
+        return change is not null ? $"Issue {change}" + (replies == 0 ? string.Empty : $", with {(replies == 1 ? "a reply" : said)}")
+            : replies == 1 ? "Reply to an issue" : said + " to an issue";
+    }
+
+    /// <summary>
+    /// The email about an issue: new replies, that it was resolved or reopened (<paramref name="change"/>), or both. <paramref name="issueSite"/> is the address people open Seerr on, or empty.
+    /// </summary>
+    public (string Subject, string Body) Render(PluginConfiguration c, SeerrIssue issue, List<SeerrComment> replies, string? change, MediaInfo info, string issueSite)
     {
         // Without Seerr's public address the button opens Jellyfin: the address this server uses often works only in here.
         var toIssue = issueSite.Length > 0 || c.PublicUrl.Trim().Length == 0;
@@ -184,9 +298,11 @@ public class IssueNotifier
             ["details"] = Details(issue),
             ["status"] = issue.Resolved ? "resolved" : "open",
             ["count"] = replies.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["heading"] = replies.Count == 1 ? "New reply to your issue" : "New replies to your issue",
-            ["intro"] = (replies.Count == 1 ? "there's a new reply" : $"there are {replies.Count} new replies") + " to an issue you reported",
-            ["statusText"] = issue.Resolved ? "The issue is marked as resolved." : string.Empty,
+            ["heading"] = change switch { Resolved => "Your issue is resolved", Reopened => "Your issue was reopened", _ => replies.Count == 1 ? "New reply to your issue" : "New replies to your issue" },
+            ["intro"] = change is null
+                ? (replies.Count == 1 ? "there's a new reply" : $"there are {replies.Count} new replies") + " to an issue you reported"
+                : "an issue you reported was marked as " + (change == Resolved ? "resolved" : "open again"),
+            ["statusText"] = change is null && issue.Resolved ? "The issue is marked as resolved." : string.Empty,
             ["buttonUrl"] = url,
             ["buttonText"] = toIssue ? "View the issue" : "Open " + info.Title,
             ["serverName"] = ServerName,
@@ -240,7 +356,7 @@ public class IssueNotifier
         + $"<div style=\"font-size:16px;color:#222;word-break:break-word\">{Text(r.Message, MaxReplyLength)}</div></td></tr></table>";
 
     /// <summary>What someone typed, as safe HTML with its line breaks.</summary>
-    private static string Text(string text, int max)
+    internal static string Text(string text, int max)
     {
         text = text.Trim();
         if (text.Length > max)

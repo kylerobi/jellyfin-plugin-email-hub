@@ -20,6 +20,7 @@ public class EmailHubController : ControllerBase
 {
     private readonly Notifier _notifier;
     private readonly IssueNotifier _issues;
+    private readonly DeclineNotifier _declines;
     private readonly SeerrClient _seerr;
     private readonly Mailer _mailer;
     private readonly StateStore _state;
@@ -29,10 +30,11 @@ public class EmailHubController : ControllerBase
     private readonly IUserManager _users;
     private readonly string _configurationsPath;
 
-    public EmailHubController(Notifier notifier, IssueNotifier issues, SeerrClient seerr, Mailer mailer, StateStore state, LogStore log, EmailLookup lookup, SeerrAddresses seerrAddresses, IUserManager users, IApplicationPaths paths)
+    public EmailHubController(Notifier notifier, IssueNotifier issues, DeclineNotifier declines, SeerrClient seerr, Mailer mailer, StateStore state, LogStore log, EmailLookup lookup, SeerrAddresses seerrAddresses, IUserManager users, IApplicationPaths paths)
     {
         _notifier = notifier;
         _issues = issues;
+        _declines = declines;
         _seerr = seerr;
         _mailer = mailer;
         _state = state;
@@ -49,23 +51,24 @@ public class EmailHubController : ControllerBase
     {
         public string? To { get; set; }
 
-        /// <summary>Send the version with several titles in it.</summary>
-        public bool Several { get; set; }
-
-        /// <summary>Send the email about a reply to an issue instead.</summary>
-        public bool Issue { get; set; }
+        /// <summary>Which email, see <see cref="SampleEmail"/>.</summary>
+        public string? Show { get; set; }
     }
 
     public class PreviewBody
     {
-        /// <summary>Show the email about a reply to an issue instead.</summary>
-        public bool Issue { get; set; }
+        /// <summary>Which email, see <see cref="SampleEmail"/>.</summary>
+        public string? Show { get; set; }
+
+        public string? DeclinedSubject { get; set; }
+
+        public string? DeclinedNote { get; set; }
+
+        public string? DeclinedBody { get; set; }
 
         public string? IssueSubject { get; set; }
 
         public string? IssueBody { get; set; }
-
-        public bool Several { get; set; }
 
         public string? ButtonOpens { get; set; }
 
@@ -201,13 +204,30 @@ public class EmailHubController : ControllerBase
         return items;
     }
 
-    private (string Subject, string Body) SampleIssue(PluginConfiguration c, bool preview)
+    private const string LookSample =
+        "<h1 style=\"margin:0 0 8px;font-size:26px;line-height:1.25;color:#111\">This is how your emails look</h1>\n" +
+        "<p style=\"margin:0 0 22px;color:#555\">Every email sent through Email Hub on <strong>{serverName}</strong> gets this design, also the ones from other plugins.</p>\n" +
+        "<p style=\"margin:0\"><span style=\"display:inline-block;background:{accentColor};color:#ffffff;font-weight:700;padding:14px 34px;border-radius:999px\">A button</span></p>";
+
+    private const string SampleSite = "https://seerr.example.com";
+
+    /// <summary>An example of an email: "look" (no email in particular), "" (one title ready), "several", "declined", "reply", "resolved" or "reopened".</summary>
+    private (string Subject, string Body) SampleEmail(PluginConfiguration c, string? show, bool preview) => show switch
     {
+        "look" => ("Example email", Mailer.Fill(LookSample, new Dictionary<string, string> { ["serverName"] = _notifier.ServerName, ["accentColor"] = _mailer.Accent(c) }, true)),
+        "declined" => _declines.Render(c, SampleItems(false, preview), "alex", SampleSite),
+        "reply" or IssueNotifier.Resolved or IssueNotifier.Reopened => SampleIssue(c, show, preview),
+        _ => _notifier.Render(c, SampleItems(show == "several", preview), "alex")
+    };
+
+    private (string Subject, string Body) SampleIssue(PluginConfiguration c, string show, bool preview)
+    {
+        var change = show == "reply" ? null : show;
         var media = Sample with { IsMovie = false, TmdbId = 1396, UserName = "alex" };
         var replies = new List<SeerrComment> { new(2, 2, "Sam", "Thanks for letting me know. I've replaced the subtitles, so they should line up now.\nTell me if they're still off.") };
-        var issue = new SeerrIssue(1, 3, false, 1, 2, 1, media, [new(1, 1, "alex", "The subtitles are about two seconds late."), .. replies]);
+        var issue = new SeerrIssue(1, 3, change == IssueNotifier.Resolved, 1, 2, 1, media, [new(1, 1, "alex", "The subtitles are about two seconds late."), .. replies]);
         var info = new MediaInfo("Breaking Bad", "2008", preview ? PreviewInfo.PosterUrl : null, new Dictionary<int, int>());
-        return _issues.Render(c, issue, replies, info, "https://seerr.example.com");
+        return _issues.Render(c, issue, change is null ? replies : [], change, info, SampleSite);
     }
 
     /// <summary>The recently added page the emails link to. The list itself is read by the browser with the person's own sign-in.</summary>
@@ -318,7 +338,7 @@ public class EmailHubController : ControllerBase
         return Ok(new
         {
             message = first
-                ? "First check done. Requests that are already available were noted and won't be emailed about; later ones will." + (r.Sent > 0 ? $" {r.Sent} about issues {(r.Sent == 1 ? "was" : "were")} sent." : string.Empty)
+                ? "First check done. Requests that are already available were noted and won't be emailed about; later ones will." + (r.Sent > 0 ? $" {r.Sent} about issues or declined requests {(r.Sent == 1 ? "was" : "were")} sent." : string.Empty)
                 : $"Checked. {r.Sent} email{(r.Sent == 1 ? " was" : "s were")} sent." + (r.Waiting > 0 ? $" {r.Waiting} title{(r.Waiting == 1 ? " is" : "s are")} waiting to be combined." : string.Empty)
         });
     }
@@ -342,7 +362,7 @@ public class EmailHubController : ControllerBase
 
         try
         {
-            var (subject, html) = body.Issue ? SampleIssue(Config, false) : _notifier.Render(Config, SampleItems(body.Several, false), "alex");
+            var (subject, html) = SampleEmail(Config, body.Show, false);
             await HubApi.SendLoggedAsync(_mailer, _log, "Test from the settings page", body.To.Trim(), "Test: " + subject, html, _notifier.ServerName, ct).ConfigureAwait(false);
             return Ok(new { message = "Sent. Check that inbox (and its spam folder)." });
         }
@@ -352,7 +372,7 @@ public class EmailHubController : ControllerBase
         }
     }
 
-    /// <summary>The request or issue email with sample details, using the settings on the page (saved or not).</summary>
+    /// <summary>One of the emails with sample details, using the settings on the page (saved or not).</summary>
     [HttpPost("Email/Preview")]
     public async Task<IActionResult> Preview([FromBody] PreviewBody body, CancellationToken ct)
     {
@@ -362,6 +382,9 @@ public class EmailHubController : ControllerBase
             Body = body.Body ?? string.Empty,
             IssueSubject = body.IssueSubject ?? string.Empty,
             IssueBody = body.IssueBody ?? string.Empty,
+            DeclinedSubject = body.DeclinedSubject ?? string.Empty,
+            DeclinedNote = body.DeclinedNote ?? string.Empty,
+            DeclinedBody = body.DeclinedBody ?? string.Empty,
             PublicUrl = body.PublicUrl ?? string.Empty,
             ButtonOpens = body.ButtonOpens ?? string.Empty,
             SeerrUrl = Config.SeerrUrl,
@@ -371,7 +394,7 @@ public class EmailHubController : ControllerBase
             EmailHeaderColor = body.EmailHeaderColor ?? string.Empty,
             EmailLogoUrl = body.EmailLogoUrl ?? string.Empty
         };
-        var (subject, html) = body.Issue ? SampleIssue(c, true) : _notifier.Render(c, SampleItems(body.Several, true), "alex");
+        var (subject, html) = SampleEmail(c, body.Show, true);
         EmailImage? Picture(string kind, string? data) => data is null ? EmailLook.Saved(_configurationsPath, kind) : EmailImage.FromDataUrl(data);
         var look = c.EmailUseAccountRequestsLook ? null : EmailLook.Own(c, Picture("logo", body.Logo), Picture("banner", body.Banner));
         return Ok(new { subject, html = await _mailer.PreviewAsync(c, look, html, _notifier.ServerName, ct).ConfigureAwait(false) });
@@ -411,7 +434,7 @@ public class EmailHubController : ControllerBase
     }
 
     [HttpGet("Email/Default")]
-    public IActionResult Default() => Ok(new { subject = PluginConfiguration.DefaultSubject, body = PluginConfiguration.DefaultBody, issueSubject = PluginConfiguration.DefaultIssueSubject, issueBody = PluginConfiguration.DefaultIssueBody });
+    public IActionResult Default() => Ok(new { subject = PluginConfiguration.DefaultSubject, body = PluginConfiguration.DefaultBody, issueSubject = PluginConfiguration.DefaultIssueSubject, issueBody = PluginConfiguration.DefaultIssueBody, declinedSubject = PluginConfiguration.DefaultDeclinedSubject, declinedNote = PluginConfiguration.DefaultDeclinedNote, declinedBody = PluginConfiguration.DefaultDeclinedBody });
 
     /// <summary>The mail server, Seerr and look settings saved in Account Requests or Password Reset, to copy into this plugin.</summary>
     [HttpGet("Import/{plugin}")]

@@ -21,6 +21,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<StateStore>();
         serviceCollection.AddSingleton<LogStore>();
         serviceCollection.AddSingleton<IssueNotifier>();
+        serviceCollection.AddSingleton<DeclineNotifier>();
         serviceCollection.AddSingleton<Notifier>();
         serviceCollection.AddTransient<IStartupFilter, SendAddressHook>();
         serviceCollection.AddHostedService(p => p.GetRequiredService<Notifier>());

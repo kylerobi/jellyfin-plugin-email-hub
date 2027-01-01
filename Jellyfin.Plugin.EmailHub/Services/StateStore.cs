@@ -42,12 +42,29 @@ public class Entry
     public bool Done => Status is "sent" or "baseline" or "skipped" or "failed";
 }
 
-/// <summary>A comment on an issue that someone may still have to be emailed about.</summary>
+/// <summary>Something new about an issue that the person who reported it may still have to be emailed about.</summary>
 public class IssueReply
 {
+    /// <summary>0 when it isn't a comment.</summary>
     public int CommentId { get; set; }
 
+    /// <summary>"resolved" or "reopened". Null for a comment.</summary>
+    public string? Change { get; set; }
+
     public int IssueId { get; set; }
+
+    public DateTime FoundUtc { get; set; } = DateTime.UtcNow;
+
+    public int Attempts { get; set; }
+
+    /// <summary>The log already says there's no address for this person.</summary>
+    public bool NoEmail { get; set; }
+}
+
+/// <summary>A declined request that someone may still have to be emailed about.</summary>
+public class DeclinedRequest
+{
+    public int RequestId { get; set; }
 
     public DateTime FoundUtc { get; set; } = DateTime.UtcNow;
 
@@ -66,13 +83,26 @@ public class StateData
 
     public List<Entry> Entries { get; set; } = new();
 
-    /// <summary>The newest issue comment that was looked at. Null until issue emails are turned on and the first check is done.</summary>
+    /// <summary>The newest issue comment that was looked at. Null until reply emails are turned on and the first check is done.</summary>
     public int? IssueCommentSeen { get; set; }
 
-    /// <summary>The Seerr that number belongs to. Another Seerr starts over.</summary>
+    /// <summary>The Seerr that the issues and declined requests belong to. Another Seerr starts over.</summary>
     public string? IssueSeerr { get; set; }
 
     public List<IssueReply> IssueReplies { get; set; } = new();
+
+    /// <summary>The issues that were resolved at the last check. Null while neither email about that is on.</summary>
+    public List<int>? ResolvedIssues { get; set; }
+
+    /// <summary>Which of the two emails about that were on at the last check, so turning one on doesn't send older changes.</summary>
+    public bool IssueResolvedOn { get; set; }
+
+    public bool IssueReopenedOn { get; set; }
+
+    /// <summary>The declined requests that were looked at. Null until emails about them are turned on and the first check is done.</summary>
+    public List<int>? DeclinedSeen { get; set; }
+
+    public List<DeclinedRequest> DeclinedWaiting { get; set; } = new();
 }
 
 /// <summary>Keeps which requests were handled in state.json in the plugin's data folder.</summary>
@@ -152,81 +182,52 @@ public class StateStore
         }
     }
 
-    public int? IssueCommentSeen(string seerr)
+    /// <summary>
+    /// The emails about ready requests are off: what becomes available now is noted without emailing when they're turned on again.
+    /// </summary>
+    public void StopRequests() => Update(d =>
+    {
+        var changed = d.BaselineUtc is not null;
+        d.BaselineUtc = null;
+        return changed;
+    });
+
+    public T Read<T>(Func<StateData, T> read)
     {
         lock (_lock)
         {
-            return _data.IssueSeerr == seerr ? _data.IssueCommentSeen : null;
+            return read(_data);
         }
     }
 
-    /// <summary>Remembers which issue comments are already there, so only later ones are emailed.</summary>
-    public void StartIssues(string seerr, int newest)
+    /// <summary>Changes what is remembered. Saved when <paramref name="change"/> says something changed.</summary>
+    public void Update(Func<StateData, bool> change)
     {
         lock (_lock)
         {
-            _data.IssueSeerr = seerr;
-            _data.IssueCommentSeen = newest;
-            _data.IssueReplies.Clear();
-            Save();
-        }
-    }
-
-    /// <summary>Issue emails are off: replies written meanwhile aren't emailed when they're turned on again.</summary>
-    public void StopIssues()
-    {
-        lock (_lock)
-        {
-            if (_data.IssueCommentSeen is not null)
+            if (change(_data))
             {
-                _data.IssueCommentSeen = null;
-                _data.IssueReplies.Clear();
                 Save();
             }
         }
     }
 
-    public void AddIssueReplies(IEnumerable<IssueReply> replies, int newest)
+    /// <summary>Another Seerr has other issues and requests, so what is known about the last one is dropped.</summary>
+    public void UseSeerr(string address) => Update(d =>
     {
-        lock (_lock)
+        if (d.IssueSeerr == address)
         {
-            if (newest != _data.IssueCommentSeen)
-            {
-                _data.IssueReplies.AddRange(replies);
-                _data.IssueCommentSeen = newest;
-                Save();
-            }
+            return false;
         }
-    }
 
-    public List<IssueReply> IssueReplies()
-    {
-        lock (_lock)
-        {
-            return _data.IssueReplies.ToList();
-        }
-    }
-
-    public void RemoveIssueReplies(List<IssueReply> replies)
-    {
-        lock (_lock)
-        {
-            if (replies.Count > 0)
-            {
-                _data.IssueReplies.RemoveAll(replies.Contains);
-                Save();
-            }
-        }
-    }
-
-    /// <summary>Keeps what changed in the replies from <see cref="IssueReplies"/>.</summary>
-    public void SaveIssueReplies()
-    {
-        lock (_lock)
-        {
-            Save();
-        }
-    }
+        d.IssueSeerr = address;
+        d.IssueCommentSeen = null;
+        d.ResolvedIssues = null;
+        d.IssueReplies.Clear();
+        d.DeclinedSeen = null;
+        d.DeclinedWaiting.Clear();
+        return true;
+    });
 
     /// <summary>Forgets everything, so the next check starts again from what is available then.</summary>
     public void Reset()

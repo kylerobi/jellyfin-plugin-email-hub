@@ -24,7 +24,10 @@ public record SeerrRequest(
     List<int> Seasons,
     Guid? JellyfinUserId,
     string UserName,
-    string? UserEmail);
+    string? UserEmail,
+    int UserId = 0,
+    int? ChangedBy = null,
+    DateTime? Updated = null);
 
 /// <summary>An issue someone reported. Media holds the title, and the person who reported it where a request has the person who asked.</summary>
 public record SeerrIssue(int Id, int Type, bool Resolved, int Season, int Episode, int ReporterId, SeerrRequest Media, List<SeerrComment> Comments)
@@ -33,6 +36,9 @@ public record SeerrIssue(int Id, int Type, bool Resolved, int Season, int Episod
 
     public string TypeName => Type switch { 1 => "Video issue", 2 => "Audio issue", 3 => "Subtitle issue", _ => "Issue" };
 }
+
+/// <summary>An issue as Seerr lists it. ChangedBy is who last resolved or reopened it.</summary>
+public record ListedIssue(List<int> Comments, bool Resolved, int ReporterId, int? ChangedBy, DateTime? Updated);
 
 public record SeerrComment(int Id, int UserId, string UserName, string Message);
 
@@ -124,11 +130,11 @@ public class SeerrClient
         return result;
     }
 
-    /// <summary>Every issue with the numbers of its comments. This list doesn't say who wrote them; <see cref="GetIssueAsync"/> does.</summary>
-    public async Task<Dictionary<int, List<int>>> GetIssueCommentsAsync(PluginConfiguration config, CancellationToken ct)
+    /// <summary>Every issue, with the numbers of its comments. This list doesn't say who wrote them; <see cref="GetIssueAsync"/> does.</summary>
+    public async Task<Dictionary<int, ListedIssue>> GetIssuesAsync(PluginConfiguration config, CancellationToken ct)
     {
         using var client = Create(config);
-        var result = new Dictionary<int, List<int>>();
+        var result = new Dictionary<int, ListedIssue>();
         for (var skip = 0; skip < 10000; skip += 100)
         {
             using var resp = await client.GetAsync($"api/v1/issue?take=100&skip={skip}&filter=all&sort=modified", ct).ConfigureAwait(false);
@@ -138,7 +144,12 @@ public class SeerrClient
             {
                 if (i?["id"] is { } id)
                 {
-                    result[id.GetValue<int>()] = (i["comments"] as JsonArray ?? new JsonArray()).Where(m => m?["id"] is not null).Select(m => m!["id"]!.GetValue<int>()).ToList();
+                    result[id.GetValue<int>()] = new ListedIssue(
+                        (i["comments"] as JsonArray ?? new JsonArray()).Where(m => m?["id"] is not null).Select(m => m!["id"]!.GetValue<int>()).ToList(),
+                        i["status"]?.GetValue<int>() == 2,
+                        i["createdBy"]?["id"]?.GetValue<int>() ?? 0,
+                        i["modifiedBy"]?["id"]?.GetValue<int>(),
+                        Time(i["updatedAt"]));
                 }
             }
 
@@ -240,8 +251,14 @@ public class SeerrClient
             seasons,
             Guid.TryParse(by?["jellyfinUserId"]?.ToString(), out var jf) ? jf : null,
             by?["jellyfinUsername"]?.ToString() is { Length: > 0 } jn ? jn : by?["displayName"]?.ToString() ?? by?["username"]?.ToString() ?? string.Empty,
-            by?["email"]?.ToString());
+            by?["email"]?.ToString(),
+            by?["id"]?.GetValue<int>() ?? 0,
+            r["modifiedBy"]?["id"]?.GetValue<int>(),
+            Time(r["updatedAt"]));
     }
+
+    private static DateTime? Time(JsonNode? node) =>
+        DateTime.TryParse(node?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var time) ? time : null;
 
     /// <summary>Title, year and poster of a movie or show, plus which seasons of a show are available and which one is airing.</summary>
     public async Task<MediaInfo> GetMediaAsync(PluginConfiguration config, SeerrRequest req, CancellationToken ct)

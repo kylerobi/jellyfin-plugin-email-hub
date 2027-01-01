@@ -36,10 +36,11 @@ public class Notifier : BackgroundService
     private readonly IServerApplicationHost _server;
     private readonly ILibraryManager _library;
     private readonly IssueNotifier _issues;
+    private readonly DeclineNotifier _declines;
     private readonly ILogger<Notifier> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public Notifier(SeerrClient seerr, Mailer mailer, EmailLookup lookup, StateStore state, LogStore log, IServerApplicationHost server, ILibraryManager library, IssueNotifier issues, ILogger<Notifier> logger)
+    public Notifier(SeerrClient seerr, Mailer mailer, EmailLookup lookup, StateStore state, LogStore log, IServerApplicationHost server, ILibraryManager library, IssueNotifier issues, DeclineNotifier declines, ILogger<Notifier> logger)
     {
         _seerr = seerr;
         _mailer = mailer;
@@ -50,6 +51,7 @@ public class Notifier : BackgroundService
         _server = server;
         _library = library;
         _issues = issues;
+        _declines = declines;
         _logger = logger;
     }
 
@@ -73,7 +75,7 @@ public class Notifier : BackgroundService
         while (!stoppingToken.IsCancellationRequested)
         {
             var c = Plugin.Instance?.Configuration;
-            if (c is not null && (c.Enabled || c.NotifyIssueReplies) && SeerrClient.HasCredentials(c) && Mailer.IsConfigured(c))
+            if (c is not null && (c.Enabled || c.NotifyDeclined || IssueNotifier.IsOn(c)) && SeerrClient.HasCredentials(c) && Mailer.IsConfigured(c))
             {
                 await CheckAsync(stoppingToken).ConfigureAwait(false);
             }
@@ -83,8 +85,8 @@ public class Notifier : BackgroundService
     }
 
     /// <summary>
-    /// Notes the issue replies that are there as soon as issue emails are turned on. Waiting for the next check would
-    /// silently skip a reply written in the minutes before it.
+    /// Notes what is already there as soon as an email about issues or declined requests is turned on. Waiting for the next
+    /// check would silently skip a change made in the minutes before it.
     /// </summary>
     private async Task OnSettingsSavedAsync(CancellationToken ct)
     {
@@ -94,13 +96,30 @@ public class Notifier : BackgroundService
             try
             {
                 var c = Plugin.Instance!.Configuration;
-                if (!c.NotifyIssueReplies)
+                _issues.DropWhatIsOff(c);
+                if (!c.Enabled)
                 {
-                    _state.StopIssues();
+                    _state.StopRequests();
                 }
-                else if (_issues.NeedsFirstCheck(c) && SeerrClient.HasCredentials(c) && Mailer.IsConfigured(c))
+
+                if (!c.NotifyDeclined)
+                {
+                    _declines.Stop();
+                }
+
+                if (!SeerrClient.HasCredentials(c) || !Mailer.IsConfigured(c))
+                {
+                    return;
+                }
+
+                if (_issues.NeedsFirstCheck(c))
                 {
                     await _issues.CheckAsync(c, ct).ConfigureAwait(false);
+                }
+
+                if (_declines.NeedsFirstCheck(c))
+                {
+                    await _declines.CheckAsync(c, await _seerr.GetRequestsAsync(c, ct).ConfigureAwait(false), 0, ct).ConfigureAwait(false);
                 }
             }
             finally
@@ -110,7 +129,7 @@ public class Notifier : BackgroundService
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            _logger.LogWarning("Email Hub couldn't read Seerr's issues yet: {Message}", ex.Message);
+            _logger.LogWarning("Email Hub couldn't read Seerr yet: {Message}", ex.Message);
         }
         catch (OperationCanceledException)
         {
@@ -128,13 +147,10 @@ public class Notifier : BackgroundService
             string? problem = null;
             try
             {
-                if (c.NotifyIssueReplies)
+                _issues.DropWhatIsOff(c);
+                if (IssueNotifier.IsOn(c))
                 {
                     sent = await _issues.CheckAsync(c, ct).ConfigureAwait(false);
-                }
-                else
-                {
-                    _state.StopIssues();
                 }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -145,7 +161,17 @@ public class Notifier : BackgroundService
 
             try
             {
-                if (c.Enabled)
+                if (!c.Enabled)
+                {
+                    _state.StopRequests();
+                }
+
+                if (!c.NotifyDeclined)
+                {
+                    _declines.Stop();
+                }
+
+                if (c.Enabled || c.NotifyDeclined)
                 {
                     sent = await CheckRequestsAsync(c, sent, ct).ConfigureAwait(false);
                 }
@@ -188,7 +214,16 @@ public class Notifier : BackgroundService
     private async Task<int> CheckRequestsAsync(PluginConfiguration c, int sent, CancellationToken ct)
     {
         var requests = await _seerr.GetRequestsAsync(c, ct).ConfigureAwait(false);
-        if (_state.BaselineUtc is null)
+        if (c.NotifyDeclined)
+        {
+            sent = await _declines.CheckAsync(c, requests, sent, ct).ConfigureAwait(false);
+        }
+
+        if (!c.Enabled)
+        {
+            // Only the emails about declined requests are on.
+        }
+        else if (_state.BaselineUtc is null)
         {
             await BaselineAsync(c, requests, ct).ConfigureAwait(false);
         }
@@ -235,6 +270,12 @@ public class Notifier : BackgroundService
         var notes = new List<LogLine>();
         foreach (var r in requests.Where(r => r.MediaStatus is MediaStatus.Available or MediaStatus.Partial))
         {
+            // Known from before these emails were turned off.
+            if (_state.Get(r.Id) is { } known && (known.Done || known.Status is "queued" or "retry"))
+            {
+                continue;
+            }
+
             var e = new Entry { RequestId = r.Id, Status = "baseline", User = r.UserName };
             if (!r.IsMovie && r.MediaStatus == MediaStatus.Partial)
             {
@@ -312,7 +353,7 @@ public class Notifier : BackgroundService
             return null;
         }
 
-        if (r.IsMovie ? !c.NotifyMovies || r.MediaStatus != MediaStatus.Available : !c.NotifyShows)
+        if (r.IsMovie && r.MediaStatus != MediaStatus.Available)
         {
             return null;
         }
@@ -320,6 +361,17 @@ public class Notifier : BackgroundService
         var entry = _state.Get(r.Id);
         if (entry is { Done: true })
         {
+            return null;
+        }
+
+        if (r.IsMovie ? !c.NotifyMovies : !c.NotifyShows)
+        {
+            // Old news by the time these are turned on again.
+            if (r.MediaStatus == MediaStatus.Available)
+            {
+                _state.Put(new Entry { RequestId = r.Id, Status = "baseline", User = r.UserName });
+            }
+
             return null;
         }
 
@@ -541,19 +593,13 @@ public class Notifier : BackgroundService
         body = Mailer.Fill(body, values, true).Replace(PosterMark, PosterCell(first.Info, null), StringComparison.Ordinal);
         if (body.Contains(CardsMark, StringComparison.Ordinal))
         {
-            var cards = string.Concat(items.Take(MaxCards).Select(i => Card(c, i)));
-            if (items.Count > MaxCards)
-            {
-                cards += $"<p style=\"margin:0 0 12px;color:#555\">and {items.Count - MaxCards} more.</p>";
-            }
-
-            body = body.Replace(CardsMark, cards, StringComparison.Ordinal);
+            body = body.Replace(CardsMark, Cards(items, i => WatchUrl(c, i.Request)), StringComparison.Ordinal);
         }
 
         return (Mailer.Fill(c.Subject, values, false), body);
     }
 
-    private static string Details(ReadyItem item)
+    internal static string Details(ReadyItem item)
     {
         var details = new List<string>();
         if (item.Info.Year is not null)
@@ -590,14 +636,19 @@ public class Notifier : BackgroundService
         return $"<td width=\"78\" style=\"padding:14px 0 14px 14px;vertical-align:top\">{(link is null ? img : $"<a href=\"{WebUtility.HtmlEncode(link)}\">{img}</a>")}</td>";
     }
 
-    private static string Card(PluginConfiguration c, ReadyItem item)
+    /// <summary>A card for each title. <paramref name="link"/> gives the page a title opens, or null for none.</summary>
+    internal static string Cards(List<ReadyItem> items, Func<ReadyItem, string?> link) =>
+        string.Concat(items.Take(MaxCards).Select(i => Card(i, link(i))))
+        + (items.Count > MaxCards ? $"<p style=\"margin:0 0 12px;color:#555\">and {items.Count - MaxCards} more.</p>" : string.Empty);
+
+    private static string Card(ReadyItem item, string? link)
     {
-        var link = WatchUrl(c, item.Request);
+        var title = WebUtility.HtmlEncode(item.Info.Title);
         return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 12px;background:#f4f7f5;border-radius:12px\"><tr>"
             + PosterCell(item.Info, link)
             + "<td style=\"padding:18px 22px;font-size:15px;color:#333;vertical-align:top\">"
             + $"<div style=\"color:#777;font-size:12px;letter-spacing:.06em;text-transform:uppercase\">{(item.Request.IsMovie ? "Movie" : "Show")}</div>"
-            + $"<div style=\"font-size:19px;font-weight:700;margin:2px 0 4px\"><a href=\"{WebUtility.HtmlEncode(link)}\" style=\"color:#333;text-decoration:none\">{WebUtility.HtmlEncode(item.Info.Title)}</a></div>"
+            + $"<div style=\"font-size:19px;font-weight:700;margin:2px 0 4px\">{(link is null ? title : $"<a href=\"{WebUtility.HtmlEncode(link)}\" style=\"color:#333;text-decoration:none\">{title}</a>")}</div>"
             + $"<div>{WebUtility.HtmlEncode(Details(item))}</div></td></tr></table>";
     }
 

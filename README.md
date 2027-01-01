@@ -3,7 +3,8 @@
 A Jellyfin plugin that is one place for your server's email: the mail server, the look of the messages, and where people's addresses come from.
 
 - **Request emails:** people get an email when something they requested in [Seerr](https://github.com/seerr-team/seerr) (or Jellyseerr) is ready to watch.
-- **Issue replies:** when someone reports a problem with a title in Seerr and gets an answer there, they get the reply by email. Off until you turn it on.
+- **Declined requests:** people get an email when an administrator declines their request, with a note you write. Off until you turn it on.
+- **Issues:** when someone reports a problem with a title in Seerr, they get an email when it's answered, marked as resolved or opened again. Each has its own switch, off until you turn it on.
 - **Shared by other plugins:** [Password Reset](https://github.com/kylerobi/jellyfin-plugin-password-reset) and [Account Requests](https://github.com/kylerobi/jellyfin-plugin-account-requests) can send through it, so the mail server and look are set up once.
 - **Other apps and scripts, if you allow it:** send an email with one web request and a key, for example when a backup finishes. By default only Jellyfin plugins can send. As options, you can also allow programs on the same server (localhost), or further, devices on your home network (LAN).
 - **One look:** your logo or banner and colours on every email, with a live preview.
@@ -12,7 +13,7 @@ A Jellyfin plugin that is one place for your server's email: the mail server, th
 
 Requires **Jellyfin 12** and an SMTP mail server. No other plugins are needed. Seerr is only needed for the emails about requests and issues.
 
-[Screenshots](#screenshots) · [Install](#install) · [Set up](#set-up) · [Request emails](#request-emails) · [Issue replies](#issue-replies) · [Sending your own emails](#sending-your-own-emails) · [Compatibility](#compatibility) · [Security and privacy](#security-and-privacy) · [Troubleshooting](#troubleshooting)
+[Screenshots](#screenshots) · [Install](#install) · [Set up](#set-up) · [Request emails](#request-emails) · [Declined requests](#declined-requests) · [Issues](#issues) · [Sending your own emails](#sending-your-own-emails) · [Compatibility](#compatibility) · [Security and privacy](#security-and-privacy) · [Troubleshooting](#troubleshooting)
 
 ## Screenshots
 
@@ -27,11 +28,23 @@ Screenshots are from a stock Jellyfin 12.4 web client with no custom CSS, using 
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/admin-seerr.png" width="800" alt="The Seerr tab: Seerr address and API key, which requests to email about, issue replies, what the button in the email opens, and timing">
+  <img src="docs/screenshots/issue-resolved-email.png" width="440" alt="An issue resolved email: a card with the show and what the person reported, and a button to view the issue">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/admin-email.png" width="800" alt="The Email tab: mail server, look, the request and issue reply messages, and a live preview of the email">
+  <img src="docs/screenshots/declined-email.png" width="440" alt="A declined request email: a card with the movie, a note from the administrator and a button to the person's requests">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/admin-seerr.png" width="800" alt="The Seerr tab: Seerr address and API key, a switch for each email about requests and issues with its options, wording and preview below it, and timing">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/admin-seerr-wording.png" width="800" alt="The declined email opened on the Seerr tab: its subject, what to tell people, a live preview and a button to send a sample">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/admin-email.png" width="800" alt="The Email tab: mail server and look, with a live preview">
 </p>
 
 <p align="center">
@@ -60,18 +73,32 @@ Open **Email Hub** in the Dashboard menu.
 3. **Activity:** press **Check now**. The first check only notes what's already available.
 4. **Password Reset and Account Requests** (optional): in each plugin's settings, set **Send emails with** to **Email Hub**.
 
-Seerr can send its own "Request Available" and "Issue Comment" emails (Settings → Notifications → Email). Turn off the ones Email Hub sends, or people get two.
+Seerr can send its own "Request Available", "Request Declined", "Issue Comment", "Issue Resolved" and "Issue Reopened" emails (Settings → Notifications → Email). Turn off the ones Email Hub sends, or people get two.
 
 ### The tabs
 
 | Tab | What it's for |
 | --- | --- |
 | Activity | When Seerr was last checked, recent request emails, and **Check now**. |
-| Seerr | The connection to Seerr, which requests to email about, issue replies, the button in the email, and timing. |
+| Seerr | The connection to Seerr, a switch for each email about requests and issues with its options, wording and preview, and timing. |
 | People | Where each person's address comes from, and who shouldn't get emails about requests and issues. |
-| Email | The mail server, the look, the wording of the request and issue reply emails, and a preview. |
+| Email | The mail server and the look of every email, with a preview. |
 | Other plugins | Who can send through Email Hub and, for scripts, the address to use and a button to make a new key. |
 | Logs | Everything the plugin did, with filters and search. |
+
+## Emails about Seerr
+
+Every email has its own switch on the Seerr tab, and each works without the others:
+
+| Email | Goes to | By default |
+| --- | --- | --- |
+| A request is ready to watch (movies and shows separately) | Who requested it | On |
+| A request is declined | Who requested it | Off |
+| Someone replies to an issue | Who reported it | Off |
+| An issue is marked as resolved | Who reported it | Off |
+| An issue is opened again | Who reported it | Off |
+
+Only what happens after you turn one on is emailed. What happens while it's off isn't sent later. Updating keeps the choices you made.
 
 ## Request emails
 
@@ -82,19 +109,30 @@ Seerr can send its own "Request Available" and "Issue Comment" emails (Settings 
 - **Single episodes:** never, unless you turn on emails for shows still airing. Those only cover requested seasons with episodes still to air, and only episodes from the last two weeks, so a back catalogue being filled in stays quiet.
 - **Combined:** titles that become ready close together go in one email per person. The plugin waits 30 minutes after the first one by default. Set it to 0 to send at the next check.
 - **The button** opens a recently added list (`/EmailHub/New`) with the newest movies and shows from every library the person can see, or the title itself. Each title in the email also links to its own page.
-- **Wording:** the subject and message can be edited on the Email tab. The ⓘ next to the message lists the placeholders.
+- **Wording:** the subject and message can be edited under **Wording and preview**, below the switch on the Seerr tab. The ⓘ next to the message lists the placeholders.
 
-## Issue replies
+## Declined requests
 
-Turn on **Email people when someone replies to their issue** on the Seerr tab. It's off by default, and works with or without the request emails.
+Turn on **When a request is declined** on the Seerr tab.
 
-- When someone replies to an issue in Seerr, the person who reported it gets the reply by email at the next check, every 5 minutes by default.
-- The email shows the title, the season and episode, what they reported, the reply and who wrote it. If the issue is marked as resolved, it says so.
-- Several replies to the same issue found in one check share an email.
-- Nobody is emailed about their own replies, and replies written before you turned this on aren't emailed.
-- **The button** opens the issue in Seerr. It uses the **Application URL** in Seerr's own settings (Settings → General). If that's blank, it opens the title in Jellyfin.
-- A reply that is deleted before the check isn't emailed. One that can't be sent is tried three times.
-- **Wording:** the subject and message can be edited on the Email tab.
+- The person gets an email at the next check, every 5 minutes by default. Several declined requests found in one check share an email.
+- Seerr doesn't keep a reason for declining. The email says what you write under **What to tell them**, in **Wording and preview** below the switch, which is the same for every declined request. You can leave it blank.
+- Requests declined by the [Seerr Request Rules](https://github.com/kylerobi/jellyfin-plugin-seerr-request-rules) plugin are left out, because it has its own email that says what to watch first. Seasons it takes off a request don't count as declined. With that plugin installed, a request declined less than 30 seconds before a check waits for the next one.
+- **The button** opens the person's requests in Seerr. It needs the **Application URL** in Seerr's own settings (Settings → General), and is left out if that's blank.
+
+## Issues
+
+There are three switches on the Seerr tab: **When someone replies**, **When it's marked as resolved** and **When it's opened again**.
+
+- The person who reported the issue gets the email at the next check, every 5 minutes by default.
+- The email shows the title, the season and episode, what they reported, and the reply with who wrote it.
+- Replies to the same issue found in one check share an email, together with the news that it's resolved or opened again.
+- Nobody is emailed about what they did themselves.
+- An issue that is resolved and opened again between two checks isn't emailed. A reply that is deleted before the check isn't either.
+- **The button** opens the issue in Seerr, using the **Application URL** in Seerr's own settings. If that's blank, it opens the title in Jellyfin.
+- **Wording:** the three emails share a subject and message, which can be edited under **Wording and preview** below the switches.
+
+An email about a declined request or an issue that can't be sent is tried three times.
 
 ## Where addresses come from
 
@@ -182,9 +220,9 @@ Plugins on the same server don't need the address or the key. They hand over the
 ## Compatibility
 
 - **Required:** Jellyfin 12 or newer and an SMTP mail server (port 587 with STARTTLS, or your provider's TLS setting).
-- **Needed only for emails about requests and issues:** a [Seerr](https://github.com/seerr-team/seerr) or Jellyseerr server. Turn off Seerr's own "Request Available" and "Issue Comment" emails, or people get two.
+- **Needed only for emails about requests and issues:** a [Seerr](https://github.com/seerr-team/seerr) or Jellyseerr server. Turn off Seerr's own version of each email you turn on here, or people get two.
 - **Optional plugins:** [Password Reset](https://github.com/kylerobi/jellyfin-plugin-password-reset) and [Account Requests](https://github.com/kylerobi/jellyfin-plugin-account-requests) (they can send through Email Hub, and their addresses are used as a source; each needs a version with the "Send emails with: Email Hub" setting), and any other Jellyfin plugin that calls Email Hub to send.
-- **Tested with:** Jellyfin 12.4 in Docker, with Password Reset and Account Requests sending through it, and Seerr 3.5.2. Issue replies and a movie request were tested with that Seerr, using stand-in title details. Show requests were tested against a stand-in Seerr. Not tested: Jellyseerr.
+- **Tested with:** Jellyfin 12.4 in Docker, with Password Reset and Account Requests sending through it, and Seerr 3.5.2. Emails about issues, declined requests and movie requests were tested with that Seerr, using stand-in title details, and declined requests also together with Seerr Request Rules 1.0.0. Show requests were tested against a stand-in Seerr. Not tested: Jellyseerr.
 
 ## Security and privacy
 
@@ -221,7 +259,7 @@ Plugins on the same server don't need the address or the key. They hand over the
 - **Nothing happened after the first check:** that's expected. It only notes what's already available. Emails start with the next request that becomes available.
 - **A script gets `404`:** the caller isn't allowed. Only Jellyfin plugins can send until you change **Who can send through Email Hub**. In Docker, scripts on the host need **Also devices on the home network** and the direct address, not the one through your proxy.
 - **"Port 465 isn't supported":** use port 587 with TLS on.
-- **People get two emails:** turn off Seerr's own "Request Available" and "Issue Comment" emails.
+- **People get two emails:** turn off Seerr's own version of the emails you turned on here.
 
 ## Build
 

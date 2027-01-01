@@ -37,7 +37,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override string Name => "Email Hub";
 
-    public override string Description => "One place for the server's email: SMTP settings, look and address lookup. Emails people when something they requested in Seerr is ready to watch, or when someone replies to an issue they reported there. Other Jellyfin plugins can send through it.";
+    public override string Description => "One place for the server's email: SMTP settings, look and address lookup. Emails people when something they requested in Seerr is ready to watch or declined, or when something happens with an issue they reported there. Other Jellyfin plugins can send through it.";
 
     public override Guid Id => Guid.Parse(PluginGuid);
 
